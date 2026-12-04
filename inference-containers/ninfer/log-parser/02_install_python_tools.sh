@@ -2,7 +2,7 @@
 # =====================================================================
 # STEP 2/3 — verify the parser's python environment.
 #
-# NOTE: parse_docker_log.py is PURE STDLIB (re / statistics / argparse /
+# NOTE: parse_docker_log_qwen.py and parse_docker_log_inkling.py are PURE STDLIB (re / statistics / argparse /
 # datetime / math) — no pip packages are required, which keeps the env
 # 100% reproducible with zero network dependencies. This script only
 # proves the env has a working python and that every import the parser

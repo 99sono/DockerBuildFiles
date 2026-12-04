@@ -1,0 +1,140 @@
+
+==========
+== CUDA ==
+==========
+
+CUDA Version 13.1.2
+
+Container image Copyright (c) 2016-2023, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+
+This container image and its contents are governed by the NVIDIA Deep Learning Container License.
+By pulling and using the container, you accept the terms and conditions of this license:
+https://developer.nvidia.com/ngc/nvidia-deep-learning-container-license
+
+A copy of this license is made available in this container at /NGC-DL-CONTAINER-LICENSE for your convenience.
+
+2026-12-04 17:25:28.226  INFO  
+configuration  serve
+model          path                        /models/inkling2_mini.ninfer  [argv:1]
+               chat_template               ""  [default]
+               vision                      false  [default]
+vision         memory_budget               1.00 GiB  [default]
+engine         device                      0  [default]
+               max_context                 262144  [argv:18]
+               kv_dtype                    fp8  [argv:14]
+               swa_kv_dtype                bf16  [argv:16]
+               linear_state_dtype          fp32  [default]
+               context_capacity            auto  [default]
+               memory_headroom             512.0 MiB  [default]
+               prefill_chunk               4096  [argv:23]
+               cuda_graph                  true  [argv:20]
+observability  gpu_timing                  false  [default]
+engine         max_concurrency             2  [argv:21]
+               max_pending_requests        16  [default]
+               pending_timeout             30.0s  [default]
+context_cache  prefix_reuse                true  [default]
+               checkpoint_interval         8192  [default]
+               host_capacity               default (target/model)  [default]
+               cost_presets                ""  [default]
+speculative    backend                     dspark  [argv:10]
+               draft_tokens                7  [argv:12]
+               proposal_head               full  [default]
+               length_policy               adaptive  [default]
+media          cache_capacity              1.00 GiB  [default]
+               live_capacity               2.00 GiB  [default]
+               preprocess_threads          auto  [default]
+generation     max_tokens                  8192  [default]
+               thinking                    model  [default]
+               preserve_thinking           model  [default]
+               thinking_budget             none  [default]
+               sampling.temperature        model  [default]
+               sampling.top_k              model  [default]
+               sampling.top_p              model  [default]
+               sampling.min_p              model  [default]
+               sampling.presence_penalty   model  [default]
+               sampling.frequency_penalty  model  [default]
+               sampling.seed               random per request  [default]
+server         host                        0.0.0.0  [argv:2]
+               port                        8000  [argv:4]
+               api_key                     configured  [argv:8]
+               model_id                    inkling-2-mini  [argv:6]
+               cors                        false  [default]
+               max_request_size            384.0 MiB  [default]
+               responses.max_records       1024  [default]
+               responses.max_size          256.0 MiB  [default]
+logging        level                       info  [default]
+               stats_interval              5.0s  [default]
+               request_jsonl               ""  [default]
+
+2026-12-04 17:25:28.228  INFO  starting engine
+2026-12-04 17:25:29.893  INFO  loading weights | 18.3 GiB
+2026-12-04 17:25:34.156  INFO  weights ready | 18.3 GiB | 4.8s | 3.84 GiB/s
+2026-12-04 17:25:53.836  INFO  CUDA graph memory calibrated | 21.2s
+2026-12-04 17:25:53.837  INFO  initializing runtime
+2026-12-04 17:25:54.207  INFO  runtime initialized | 370 ms
+2026-12-04 17:25:54.209  INFO  calibrating speculative execution
+2026-12-04 17:25:55.458  INFO  speculative execution calibrated | 1.2s
+2026-12-04 17:25:55.458  INFO  engine ready | inkling-2-mini | total 29.4s | weights 18.3 GiB | CUDA sync spin
+2026-12-04 17:25:55.458  INFO  capacity | kv fp8 | linear state fp32 | 1 ranks | 2 active lanes
+2026-12-04 17:25:55.458  INFO  context | device 10.4 GiB across 1 rank | KV ~485,737 tokens | ~1.9 x 262144-token contexts
+2026-12-04 17:25:55.458  INFO  speculative | dspark | adaptive | draft window 7 | target widths 1, 2, 4, 8 | calibrated 28 anchors across 2 contexts in 1.2s
+2026-12-04 17:25:55.458  INFO  rank 0 | node 0 device 0 | budget 30.2 GiB | runtime 11.3 GiB | startup free 0 B
+2026-12-04 17:25:55.458  INFO  context | history on | checkpoint interval 8192 tokens
+2026-12-04 17:25:55.529  INFO  listening on http://0.0.0.0:8000 | model inkling-2-mini | auth bearer
+2026-12-04 17:25:55.661  INFO  req#1 started | openai-chat stream | 9 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:25:57.465  INFO  req#1 done | openai-chat | stop token | prompt 14,688 | output 26 | cache 0 (0.0%) | TTFT 2.1s | total 2.3s | prefill 7.41k tok/s | decode 106.8 tok/s | dspark accepted 7/59 (11.9%), bypass 9
+2026-12-04 17:26:00.119  INFO  throughput | 5.0s | prefill 2.93k tok/s (14,688 tok) | decode 5.0 tok/s (25 tok) | running 0 | batch 1.00 | chunk 283 ms | step 13.0 ms | draft accepted 7/59 (11.9%), bypass 9 | host 12.4% (623 ms)
+2026-12-04 17:26:25.781  INFO  req#2 started | openai-chat stream | 11 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:26:26.815  INFO  req#2 done | openai-chat | tool calls 1 | prompt 14,754 | output 124 | cache 14,713 (99.7%, checkpoint) | TTFT 214 ms | total 1.0s | prefill 199.1 tok/s | decode 149.1 tok/s | dspark accepted 83/197 (42.1%), bypass 6
+2026-12-04 17:26:27.155  INFO  req#3 started | openai-chat stream | 13 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:26:27.473  INFO  req#3 done | openai-chat | tool calls 1 | prompt 14,930 | output 103 | cache 14,754 (98.8%, checkpoint) | TTFT 68.0 ms | total 740 ms | prefill 2.89k tok/s | decode 151.8 tok/s | dspark accepted 68/146 (46.6%), bypass 5
+2026-12-04 17:26:27.613  INFO  throughput | 5.0s | prefill 43.4 tok/s (217 tok) | decode 45.0 tok/s (225 tok) | running 0 | batch 1.00 | chunk 53.4 ms | step 19.6 ms | draft accepted 151/343 (44.0%), bypass 11 | host 10.1% (503 ms)
+2026-12-04 17:26:27.727  INFO  req#4 started | openai-chat stream | 15 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:26:29.776  INFO  req#4 done | openai-chat | stop token | prompt 17,086 | output 282 | cache 15,032 (88.0%, checkpoint) | TTFT 238 ms | total 2.1s | prefill 8.89k tok/s | decode 154.8 tok/s | dspark accepted 176/526 (33.5%), bypass 20
+2026-12-04 17:26:43.540  INFO  throughput | 5.0s | prefill 410.7 tok/s (2,054 tok) | decode 56.2 tok/s (281 tok) | running 0 | batch 1.00 | chunk 115 ms | step 17.1 ms | draft accepted 176/526 (33.5%), bypass 20 | host 11.6% (578 ms)
+2026-12-04 17:26:41.294  INFO  req#5 started | openai-chat stream | 17 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:26:41.780  INFO  throughput | 5.0s | prefill 1.4 tok/s (7 tok) | decode 4.2 tok/s (21 tok) | running 1 (decode-ready 1) | batch 1.00 | chunk 98.1 ms | step 20.0 ms | draft accepted 12/44 (27.3%), bypass 1 | host 2.8% (141 ms)
+2026-12-04 17:26:42.031  INFO  req#5 done | openai-chat | stop token | prompt 17,374 | output 43 | cache 17,367 (100.0%, checkpoint) | TTFT 306 ms | total 745 ms | prefill 23.8 tok/s | decode 95.8 tok/s | dspark accepted 22/90 (24.4%), bypass 3
+2026-12-04 17:26:46.241  INFO  throughput | 5.0s | decode 4.2 tok/s (21 tok) | running 0 | batch 1.00 | step 21.4 ms | draft accepted 10/46 (21.7%), bypass 2 | host 1.4% (71.1 ms)
+2026-12-04 17:36:15.542  INFO  req#6 started | openai-chat stream | 19 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:36:17.436  INFO  req#6 done | openai-chat | tool calls 2 | prompt 17,536 | output 151 | cache 17,416 (99.3%, checkpoint) | TTFT 197 ms | total 1.9s | prefill 642.4 tok/s | decode 88.1 tok/s | dspark accepted 99/190 (52.1%), bypass 20
+2026-12-04 17:36:17.631  INFO  req#7 started | openai-chat stream | 22 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:36:18.932  INFO  throughput | 5.0s | prefill 842.9 tok/s (4,216 tok) | decode 30.0 tok/s (150 tok) | running 1 (prefill 1) | batch 1.00 | chunk 409 ms | step 32.7 ms | draft accepted 99/190 (52.1%), bypass 20 | host 18.3% (915 ms)
+2026-12-04 17:36:20.274  INFO  req#7 done | openai-chat | tool calls 1 | prompt 22,573 | output 141 | cache 17,686 (78.4%, checkpoint) | TTFT 1.8s | total 3.1s | prefill 2.75k tok/s | decode 109.2 tok/s | dspark accepted 102/181 (56.4%)
+2026-12-04 17:36:20.471  INFO  req#8 started | openai-chat stream | 24 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:36:22.213  INFO  req#8 done | openai-chat | tool calls 1 | prompt 23,089 | output 212 | cache 22,573 (97.8%, checkpoint) | TTFT 204 ms | total 2.0s | prefill 2.66k tok/s | decode 117.1 tok/s | dspark accepted 159/288 (55.2%), bypass 1
+2026-12-04 17:36:22.426  INFO  req#9 started | openai-chat stream | 26 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:36:23.514  INFO  throughput | 5.0s | prefill 503.3 tok/s (2,516 tok) | decode 93.8 tok/s (469 tok) | running 1 (decode-ready 1) | batch 1.00 | chunk 133 ms | step 33.8 ms | draft accepted 352/658 (53.5%), bypass 1 | host 26.4% (1.3s)
+2026-12-04 17:36:28.514  INFO  throughput | 5.0s | decode 113.2 tok/s (566 tok) | running 1 (decode-ready 1) | batch 1.00 | step 33.5 ms | draft accepted 417/941 (44.3%), bypass 14 | host 27.3% (1.4s)
+2026-12-04 17:36:29.378  INFO  req#9 done | openai-chat | tool calls 2 | prompt 24,509 | output 825 | cache 23,300 (95.1%, checkpoint) | TTFT 286 ms | total 7.5s | prefill 4.39k tok/s | decode 113.7 tok/s | dspark accepted 612/1,333 (45.9%), bypass 22
+2026-12-04 17:36:29.720  INFO  req#10 started | openai-chat stream | 29 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:36:31.964  INFO  req#10 done | openai-chat | tool calls 1 | prompt 26,045 | output 220 | cache 25,333 (97.3%, checkpoint) | TTFT 175 ms | total 2.3s | prefill 4.42k tok/s | decode 105.3 tok/s | dspark accepted 157/392 (40.1%), bypass 7
+2026-12-04 17:36:32.223  INFO  req#11 started | openai-chat stream | 31 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:36:33.098  INFO  throughput | 5.0s | prefill 320.6 tok/s (1,603 tok) | decode 86.0 tok/s (430 tok) | running 1 (decode-ready 1) | batch 1.00 | chunk 112 ms | step 34.2 ms | draft accepted 317/700 (45.3%), bypass 15 | host 24.3% (1.2s)
+2026-12-04 17:36:36.918  INFO  req#11 done | openai-chat | tool calls 1 | prompt 27,155 | output 458 | cache 26,264 (96.7%, checkpoint) | TTFT 312 ms | total 5.1s | prefill 3.10k tok/s | decode 95.0 tok/s | dspark accepted 320/763 (41.9%), bypass 11
+2026-12-04 17:36:37.224  INFO  req#12 started | openai-chat stream | 33 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:36:37.681  INFO  throughput | 5.0s | prefill 271.6 tok/s (1,358 tok) | decode 81.4 tok/s (407 tok) | running 1 (decode-ready 1) | batch 1.00 | chunk 136 ms | step 34.5 ms | draft accepted 280/693 (40.4%), bypass 11 | host 25.7% (1.3s)
+2026-12-04 17:36:42.211  INFO  throughput | 5.0s | decode 94.0 tok/s (470 tok) | running 1 (decode-ready 1) | batch 1.00 | step 29.2 ms | draft accepted 302/867 (34.8%), bypass 41 | host 27.0% (1.3s)
+2026-12-04 17:36:46.711  INFO  throughput | 5.0s | decode 120.0 tok/s (600 tok) | running 1 (decode-ready 1) | batch 1.00 | step 27.8 ms | draft accepted 418/1113 (37.6%), bypass 23 | host 27.9% (1.4s)
+2026-12-04 17:36:48.371  INFO  req#12 done | openai-chat | tool calls 1 | prompt 28,970 | output 1,346 | cache 27,612 (95.3%, checkpoint) | TTFT 283 ms | total 12.5s | prefill 5.00k tok/s | decode 109.7 tok/s | dspark accepted 917/2,526 (36.3%), bypass 65
+2026-12-04 17:36:51.242  INFO  throughput | 5.0s | decode 50.8 tok/s (254 tok) | running 0 | batch 1.00 | step 28.3 ms | draft accepted 181/511 (35.4%), bypass 1 | host 11.5% (575 ms)
+2026-12-04 17:37:46.191  INFO  req#13 started | openai-chat stream | 35 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:37:46.519  INFO  throughput | 5.0s | prefill 20.9 tok/s (104 tok) | decode 1.6 tok/s (8 tok) | running 1 (decode-ready 1) | batch 1.00 | chunk 124 ms | step 20.9 ms | draft accepted 5/21 (23.8%) | host 1.8% (90.7 ms)
+2026-12-04 17:37:51.173  INFO  throughput | 5.0s | decode 163.2 tok/s (816 tok) | running 1 (decode-ready 1) | batch 1.00 | step 20.6 ms | draft accepted 574/1646 (34.9%) | host 28.0% (1.4s)
+2026-12-04 17:37:53.921  INFO  req#13 done | openai-chat | tool calls 1 | prompt 30,419 | output 1,287 | cache 30,315 (99.7%, checkpoint) | TTFT 261 ms | total 8.5s | prefill 420.1 tok/s | decode 156.0 tok/s | dspark accepted 874/2,808 (31.1%)
+2026-12-04 17:37:54.223  INFO  req#14 started | openai-chat stream | 37 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:37:54.589  INFO  req#14 done | openai-chat | tool calls 1 | prompt 32,306 | output 75 | cache 31,705 (98.1%, checkpoint) | TTFT 107 ms | total 376 ms | prefill 6.34k tok/s | decode 276.0 tok/s | dspark accepted 59/112 (52.7%)
+2026-12-04 17:37:54.776  INFO  req#15 started | openai-chat stream | 39 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:37:55.757  INFO  throughput | 5.0s | prefill 322.2 tok/s (1,611 tok) | decode 138.6 tok/s (693 tok) | running 1 (decode-ready 1) | batch 1.00 | chunk 60.9 ms | step 18.7 ms | draft accepted 467/1508 (31.0%), bypass 3 | host 25.5% (1.3s)
+2026-12-04 17:37:56.700  INFO  req#15 done | openai-chat | tool calls 1 | prompt 33,390 | output 339 | cache 32,380 (97.0%, checkpoint) | TTFT 167 ms | total 1.9s | prefill 6.78k tok/s | decode 190.8 tok/s | dspark accepted 244/612 (39.9%), bypass 3
+2026-12-04 17:37:56.890  INFO  req#16 started | openai-chat stream | 41 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:37:57.632  INFO  req#16 done | openai-chat | tool calls 1 | prompt 33,755 | output 135 | cache 33,728 (99.9%, checkpoint) | TTFT 74.0 ms | total 752 ms | prefill 447.4 tok/s | decode 197.8 tok/s | dspark accepted 98/259 (37.8%)
+2026-12-04 17:37:57.909  INFO  req#17 started | openai-chat stream | 43 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:37:59.823  INFO  req#17 done | openai-chat | tool calls 1 | prompt 34,009 | output 829 | cache 33,889 (99.6%, checkpoint) | TTFT 79.7 ms | total 2.3s | prefill 1.80k tok/s | decode 366.2 tok/s | dspark accepted 714/805 (88.7%)
+2026-12-04 17:38:00.225  INFO  req#18 started | openai-chat stream | 45 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:38:00.340  INFO  throughput | 5.0s | prefill 31.2 tok/s (156 tok) | decode 229.6 tok/s (1,148 tok) | running 1 (decode-ready 1) | batch 1.00 | chunk 26.0 ms | step 19.1 ms | draft accepted 945/1442 (65.5%) | host 23.5% (1.2s)
+2026-12-04 17:38:02.013  INFO  req#18 done | openai-chat | tool calls 1 | prompt 34,846 | output 262 | cache 34,837 (100.0%, checkpoint) | TTFT 43.6 ms | total 1.8s | prefill 306.5 tok/s | decode 148.7 tok/s | dspark accepted 162/428 (37.9%), bypass 4
+2026-12-04 17:38:02.217  INFO  req#19 started | openai-chat stream | 47 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:38:02.931  INFO  req#19 done | openai-chat | tool calls 1 | prompt 35,862 | output 128 | cache 35,107 (97.9%, checkpoint) | TTFT 146 ms | total 725 ms | prefill 5.76k tok/s | decode 219.3 tok/s | dspark accepted 95/217 (43.8%), bypass 2
+2026-12-04 17:38:03.159  INFO  req#20 started | openai-chat stream | 49 messages | max output 32,000 | thinking template default | tools 11
+2026-12-04 17:38:03.763  INFO  req#20 done | openai-chat | tool calls 1 | prompt 36,771 | output 102 | cache 35,989 (97.9%, checkpoint) | TTFT 142 ms | total 615 ms | prefill 6.13k tok/s | decode 213.7 tok/s | dspark accepted 75/168 (44.6%), bypass 3

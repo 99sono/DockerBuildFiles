@@ -6,7 +6,8 @@
 #   01_create_conda_env_for_parse_script.sh   <- this: env "testNInferLogParse" (python 3.12)
 #   02_install_python_tools.sh                -> verify stdlib imports (pure-stdlib parser: no pkgs)
 #   03_parse_docker_log_file_to_markdown_report.sh <log.txt> [out.md]
-#                                              -> run parse_docker_log.py -> Markdown report
+#                                              -> run parse_docker_log_qwen.py (default) or
+#                                                 parse_docker_log_inkling.py -> Markdown report
 #
 # Re-running is safe: if the env already exists, the helper asks whether to
 # recreate it ("prompt" mode) and keeps the existing one on "N".
