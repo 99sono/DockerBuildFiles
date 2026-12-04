@@ -1,0 +1,80 @@
+services:
+  qwen4-35b-a3b-dgx-spark:
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:qwen4}
+    container_name: qwen4-35b-a3b-dgx-spark
+    hostname: inference-server
+    platform: linux/arm64
+    ipc: host
+
+    ulimits:
+      memlock: -1
+      stack: 67108864
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+    volumes:
+      # Model weights and shared Hugging Face cache
+      - ~/.cache/huggingface:/root/.cache/huggingface
+
+    environment:
+      VLLM_USE_RUST_FRONTEND: "1"
+      HF_XET_HIGH_PERFORMANCE: "1"
+      HF_TOKEN: "${HF_TOKEN:-}"
+
+    command:
+      - "${INFERENCE_MODEL_REPO:-RadixArk/Qwen4-35B-A3B-NVFP4}"
+      - "--served-model-name"
+      - "${INFERENCE_MODEL_ALIAS:-qwen4-35b-a3b-nvfp4}"
+      - "--api-key"
+      - "${INFERENCE_API_KEY:-dummy-key}"
+      - "--trust-remote-code"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8000"
+
+      # --- MEMORY & CONTEXT ---
+      # Stay at ~0.62-0.68 on DGX Spark GB10 (0.75 can freeze unified memory)
+      - "--gpu-memory-utilization"
+      - "${INFERENCE_GPU_MEMORY_UTILIZATION:-0.62}"
+      - "--max-model-len"
+      - "${INFERENCE_MAX_MODEL_LEN:-262144}"
+      - "--max-num-seqs"
+      - "${INFERENCE_MAX_NUM_SEQS:-8}"
+
+      # --- ARCHITECTURE & KV CACHE ---
+      # fp8 KV cache works reliably on GB10; nvfp4 KV fails on stock image
+      - "--kv-cache-dtype"
+      - "${INFERENCE_KV_CACHE_DTYPE:-fp8}"
+      - "--tensor-parallel-size"
+      - "1"
+      - "--enable-prefix-caching"
+      - "--disable-flashinfer-autotune"
+
+      # --- ENGRAM (N-GRAM) SSD OFFLOAD ---
+      # CONTEXT profile: reads 20.5 GB n-gram table from SSD instead of pinning ~33 GiB RAM
+      - "--engram-config"
+      - '{"disk_offload":true}'
+
+      # --- PARSERS ---
+      - "--enable-auto-tool-choice"
+      - "--tool-call-parser"
+      - "qwen4"
+      - "--reasoning-parser"
+      - "qwen4"
+
+      # --- MTP SPECULATIVE DECODING ---
+      # MTP=1 is optimal on GB10 (MTP=3 is slower)
+      - "--speculative-config"
+      - '{"method":"mtp","num_speculative_tokens":1,"index_share_for_mtp_iteration":true}'
+
+    networks:
+      - development-network
+
+networks:
+  development-network:
+    external: true
