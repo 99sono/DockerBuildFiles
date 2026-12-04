@@ -69,9 +69,7 @@ services:
       - "fp8"
       - "--swa-kv-dtype"
       - "bf16"
-      # Automatic KV capacity sizing based on free VRAM after model weights load.
-      - "--kv-capacity"
-      - "auto"
+      # Automatic context capacity sizing based on free VRAM (default: auto).
       # Maximum context window per session (128k native context with CUDA graphs).
       - "--max-context"
       - "131072"
