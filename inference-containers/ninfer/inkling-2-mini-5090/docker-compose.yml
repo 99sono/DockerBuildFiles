@@ -70,15 +70,15 @@ services:
       - "--swa-kv-dtype"
       - "bf16"
       # Automatic context capacity sizing based on free VRAM (default: auto).
-      # Maximum context window per session (128k native context with CUDA graphs).
+      # Maximum context window per session (256k context).
       - "--max-context"
-      - "131072"
+      - "262144"
       - "--cuda-graph"
 
       # --- CONCURRENCY & PREFILL ---
-      # Max concurrency of 4 sessions.
+      # Max concurrency of 2 sessions for deep 256k context.
       - "--max-concurrency"
-      - "4"
+      - "2"
       # Chunk size for prefill processing.
       - "--prefill-chunk"
       - "4096"
