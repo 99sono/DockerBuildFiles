@@ -1,3 +1,5 @@
 #!/bin/bash
+# Pre-download model via shared env.
 source ../../../commonScripts/lib.sh
-hf_download_with_check "testAtlasQwen" "RedHatAI/Qwen3.6-35B-A3B-NVFP4" ""
+set -euo pipefail
+hf_download_with_check "$(shared_env_name)" "RedHatAI/Qwen3.6-35B-A3B-NVFP4" ""

@@ -142,6 +142,67 @@ conda_install_packages() {
   conda install -y -c conda-forge "$@"
 }
 
+# --- SHARED CONDA ENVIRONMENT (env_models) ---
+
+## shared_env_name
+# Prints the shared inference-tooling conda env name:
+# $INFERENCE_CONDA_ENV if set, otherwise "env_models".
+# Returns: 0; prints the env name to stdout.
+shared_env_name() {
+  echo "${INFERENCE_CONDA_ENV:-env_models}"
+}
+
+# Canonical conda-forge package list installed by ensure_shared_conda_env.
+# Note: hf_xet is the pip name; conda-forge publishes it as "hf-xet".
+shared_env_packages=(
+  python=3.14
+  huggingface_hub
+  hf-transfer
+  hf-xet
+  requests
+  openai
+  python-dotenv
+  jq
+  curl
+  rich
+)
+
+## ensure_shared_conda_env [update|prompt|force]
+# Creates the shared env if missing and installs/updates the canonical
+# package list idempotently (a satisfied list is a no-op).
+# Args:  mode — "update" (default; never recreates), "prompt" (ask before
+#             recreating an existing env), "force" (always recreate)
+# Returns: exit status of conda create/install (non-zero on failure).
+# Side effect: activates the shared env in the current shell session.
+ensure_shared_conda_env() {
+  local mode="${1:-update}"
+  local name
+  name="$(shared_env_name)"
+
+  if conda_env_exists "$name"; then
+    if [ "$mode" = "force" ]; then
+      echo "⚠️  Environment '$name' exists, recreating..."
+      conda env remove -n "$name" -y
+      conda create -n "$name" python=3.14 -y
+    elif [ "$mode" = "prompt" ]; then
+      echo "⚠️  Environment '$name' already exists."
+      read -p "Recreate it? (y/N): " -r
+      if [[ $REPLY =~ ^[Yy]$ ]]; then
+        conda env remove -n "$name" -y
+        conda create -n "$name" python=3.14 -y
+      fi
+    fi
+  else
+    echo "🚀 Creating shared conda environment: $name (python=3.14)"
+    conda create -n "$name" python=3.14 -y
+  fi
+
+  # Idempotent install — a satisfied list is a no-op.
+  source "$(conda info --base)/etc/profile.d/conda.sh"
+  conda activate "$name"
+  conda install -y -c conda-forge "${shared_env_packages[@]}"
+}
+
 # --- DOCKER COMPOSE ---
 
 ## docker_compose_pull [compose_file]
@@ -269,9 +330,10 @@ docker_exec_enter() {
 # --- MODEL DOWNLOAD ---
 
 ## hf_download_with_check <env_name> <model_id> [file] [force] [local_dir]
-# Downloads a model from Hugging Face, verifying the conda env exists first.
-# Uses the `hf` CLI directly in the current shell (not via `conda run`);
-# the env is only checked for existence, not activated.
+# Downloads a model from Hugging Face inside the given conda env, verifying
+# the conda env exists first. Runs `hf download` via `conda run` so the CLI
+# comes from the env (never from a PATH-global copy). Also warns if the
+# hf-transfer or hf-xet backend is missing.
 # Args:  env_name   — conda environment name (must exist)
 #        model_id   — HuggingFace repo ID (e.g., unsloth/Qwen3.8-27B-GGUF)
 #        file       — optional specific filename within the repo; if omitted,
@@ -294,10 +356,19 @@ hf_download_with_check() {
   local local_dir="${5:-}"
 
   # -- Pre-flight checks -----------------------------------------------------------
-  # Fail fast if the conda env is missing (it's required for `hf` to exist).
+  # Fail fast if the conda env is missing (it's required for `hf` to run inside it).
   if ! conda_env_exists "$env_name"; then
     echo "❌ Conda env '$env_name' not found. Run 00_b and 00_c first." >&2; exit 1
   fi
+  # Warn (do not fail) if either transfer backend is missing — large downloads
+  # will be slower/less robust without them.
+  local conda_list
+  conda_list="$(conda list -n "$env_name" 2>/dev/null)"
+  for pkg in hf-transfer hf-xet; do
+    if ! grep -q "^${pkg} " <<<"$conda_list"; then
+      echo "⚠️  '$pkg' not found in env '$env_name' — download may be slower/less robust." >&2
+    fi
+  done
   # Ensure the default HF cache dir exists so downloads never fail on a missing parent.
   mkdir -p "$HOME/.cache/huggingface"
 
@@ -315,10 +386,12 @@ hf_download_with_check() {
   fi
 
   # -- Download --------------------------------------------------------------------
-  # Single-file download when a filename is given; otherwise the whole repo.
+  # `conda run` guarantees the `hf` CLI comes from the shared env (never from a
+  # PATH-global copy) and needs no shell activation.  Single-file download when
+  # a filename is given; otherwise the whole repo.
   if [ -n "$model_file" ]; then
-    hf download "$model_id" "$model_file" $extra_args
+    conda run --no-capture-output -n "$env_name" hf download "$model_id" "$model_file" $extra_args
   else
-    hf download "$model_id" $extra_args
+    conda run --no-capture-output -n "$env_name" hf download "$model_id" $extra_args
   fi
 }

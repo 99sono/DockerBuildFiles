@@ -1,3 +1,4 @@
 #!/bin/bash
 source ../../../commonScripts/lib.sh
-hf_download_with_check "testVllmQwen" "sakamakismile/Qwen3.6-27B-Text-NVFP4-MTP" ""
+set -euo pipefail
+hf_download_with_check "$(shared_env_name)" "sakamakismile/Qwen3.6-27B-Text-NVFP4-MTP" ""

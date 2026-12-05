@@ -1,3 +1,5 @@
 #!/bin/bash
+# Force re-download model via shared env.
 source ../../../commonScripts/lib.sh
-hf_download_with_check "testAtlas27BFp8" "Qwen/Qwen3.6-27B-FP8" "" "true"
+set -euo pipefail
+hf_download_with_check "$(shared_env_name)" "Qwen/Qwen3.6-27B-FP8" "" "true"

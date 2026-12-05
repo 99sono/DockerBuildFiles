@@ -1,3 +1,4 @@
 #!/bin/bash
+# Create the shared host-side conda env (shared across all inference projects).
 source ../../../commonScripts/lib.sh
-conda_create_env "testNInferQwen" "3.12" "prompt"
+ensure_shared_conda_env "prompt"

@@ -1,17 +1,10 @@
 #!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/../../../../commonScripts/lib.sh"
+source ../../../../commonScripts/lib.sh
 set -euo pipefail
-
 MODEL_ID="mistralai/Mistral-Small-4-119B-2603-NVFP4"
-CACHE_DIR="$HOME/.cache/huggingface"
-
 echo "Force re-downloading model: $MODEL_ID to global cache"
-mkdir -p "$CACHE_DIR"
-
+mkdir -p "$HOME/.cache/huggingface"
 export HF_XET_HIGH_PERFORMANCE=1
-echo "Starting download..."
-hf download "$MODEL_ID"
-
+hf_download_with_check "$(shared_env_name)" "$MODEL_ID" "" "true"
 echo ""
-echo "Download complete! Weights stored in $CACHE_DIR"
+echo "Download complete! Weights stored in $HOME/.cache/huggingface"

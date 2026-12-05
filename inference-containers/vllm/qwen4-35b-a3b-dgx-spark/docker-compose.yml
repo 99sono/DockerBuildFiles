@@ -28,7 +28,7 @@ services:
     command:
       - "${INFERENCE_MODEL_REPO:-RadixArk/Qwen4-35B-A3B-NVFP4}"
       - "--served-model-name"
-      - "${INFERENCE_MODEL_ALIAS:-qwen4-35b-a3b-nvfp4}"
+      - "${INFERENCE_MODEL_ALIAS:-qwen4-35b-a3b}"
       - "--api-key"
       - "${INFERENCE_API_KEY:-dummy-key}"
       - "--trust-remote-code"

@@ -1,11 +1,10 @@
 #!/bin/bash
+source ../../../../commonScripts/lib.sh
 set -euo pipefail
 MODEL_ID="nvidia/Qwen3.6-27B-NVFP4"
-CACHE_DIR="$HOME/.cache/huggingface"
 echo "📥 Pre-downloading model: $MODEL_ID to global cache"
-mkdir -p "$CACHE_DIR"
+mkdir -p "$HOME/.cache/huggingface"
 export HF_XET_HIGH_PERFORMANCE=1
-echo "🚀 Starting download..."
-hf download "$MODEL_ID"
+hf_download_with_check "$(shared_env_name)" "$MODEL_ID" ""
 echo ""
-echo "✅ Download complete! Weights stored in $CACHE_DIR"
+echo "✅ Download complete! Weights stored in $HOME/.cache/huggingface"

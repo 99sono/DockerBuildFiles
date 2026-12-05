@@ -1,3 +1,7 @@
 #!/bin/bash
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-( cd "$SCRIPT_DIR" && source ../../../commonScripts/lib.sh && load_env && python3 ../../../commonScripts/test_client.py )
+source "$SCRIPT_DIR/../../../commonScripts/lib.sh"
+set -euo pipefail
+# Use the shared host-side conda env.
+ENV_NAME="$(shared_env_name)"
+( cd "$SCRIPT_DIR" && load_env && conda run --no-capture-output -n "$ENV_NAME" python3 ../../../commonScripts/test_client.py )

@@ -1,3 +1,4 @@
 #!/bin/bash
+# Install/refresh the shared host-side conda env (idempotent).
 source ../../../commonScripts/lib.sh
-conda_install_packages "testLlamaCppGemma" huggingface_hub jq curl openai python-dotenv
+ensure_shared_conda_env "update"
