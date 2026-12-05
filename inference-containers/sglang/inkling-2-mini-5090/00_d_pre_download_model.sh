@@ -1,5 +1,5 @@
 #!/bin/bash
-# Ensure the host-side conda env is active so the `hf` CLI is on PATH.
-source "$(conda info --base)/etc/profile.d/conda.sh"
-conda activate testSGLangQwen
-hf download thinkingmachines/Inkling-2-Mini
+source ../../../commonScripts/lib.sh
+set -euo pipefail
+# Wrong env family (was testSGLangQwen) — inkling is served by NInfer; shared env used.
+hf_download_with_check "$(shared_env_name)" "thinkingmachines/Inkling-2-Mini" ""

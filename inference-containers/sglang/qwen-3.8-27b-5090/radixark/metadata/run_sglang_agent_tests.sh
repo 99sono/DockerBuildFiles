@@ -8,9 +8,8 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT_DIR" || exit 1
 source ../../../commonScripts/lib.sh
 load_env
-# Ensure the host-side conda env is active so the openai client is importable.
-source "$(conda info --base)/etc/profile.d/conda.sh"
-conda activate testSGLangQwen
+# Use the shared host-side conda env for the openai client.
+ENV_NAME="$(shared_env_name)"
 
 if [ -z "$INFERENCE_SERVER_URL" ]; then
     echo "INFERENCE_SERVER_URL not set in .env" >&2
@@ -36,7 +35,7 @@ for dir in "$TESTS_DIR"/test_*; do
         continue
     fi
     echo "[$name] sending challenge ($(wc -c < "$challenge") bytes) ..."
-    python3 - "$challenge" "$answer" "$MODEL" "$API_KEY" "$INFERENCE_SERVER_URL" "$TEMP" "$MAX_TOKENS" <<'PYEOF'
+    conda run --no-capture-output -n "$ENV_NAME" python3 - "$challenge" "$answer" "$MODEL" "$API_KEY" "$INFERENCE_SERVER_URL" "$TEMP" "$MAX_TOKENS" <<'PYEOF'
 import os, sys, time
 from pathlib import Path
 from openai import OpenAI

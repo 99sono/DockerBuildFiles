@@ -1,0 +1,89 @@
+services:
+  qwen4-35b-a3b-ninfer-server:
+    # NInfer C++/CUDA DGX Spark (GB10 / sm_121a) inference server
+    image: ninfer:dgx-spark
+    container_name: qwen4-35b-a3b-ninfer-dgx-spark
+    hostname: inference-server
+    platform: linux/arm64
+    # All models served on port 8000. Single-model capacity avoids client port mismatches.
+    ports:
+      - "${INFERENCE_SERVER_PORT:-8000}:8000"
+
+    volumes:
+      # Model stored externally in ./models/ — mounted read-only.
+      # NInfer serves the single-file .ninfer artifact via the positional argument.
+      - ./models:/models:ro
+      # Shared memory for high-speed KV cache paging & IPC.
+      - /dev/shm:/dev/shm
+
+    # Unified memory on DGX Spark; 64GB shm_size for KV cache paging & IPC.
+    shm_size: "64g"
+    ipc: host
+
+    # Healthcheck probes NInfer's /v1/models endpoint on port 8000.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/v1/models"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - NVIDIA_VISIBLE_DEVICES=0
+
+    command:
+      # Explicit entrypoint binary
+      - "ninfer-serve"
+      # Model: Qwen4-35B-A3B (Text, Vision, and DFlash2)
+      - "/models/qwen4_35b_a3b.ninfer"
+      # Bind to all interfaces for network access.
+      - "--host"
+      - "0.0.0.0"
+      # Internal container port.
+      - "--port"
+      - "8000"
+      # Aliased name presented in /v1/models API response.
+      - "--model-id"
+      - "${INFERENCE_MODEL_ALIAS:-qwen4-35b-a3b}"
+      # API key authentication.
+      - "--api-key"
+      - "${INFERENCE_API_KEY:-dummy-key}"
+
+      # --- SPECULATIVE DECODING (DFlash2) ---
+      # DFlash2 speculative decoding with 7 draft tokens for decode acceleration.
+      - "--spec"
+      - "dflash2"
+      - "--draft-tokens"
+      - "7"
+
+      # --- KV CACHE & MEMORY ---
+      # FP8 KV cache for Qwen4-35B-A3B.
+      - "--kv-dtype"
+      - "fp8"
+      # Maximum context window per session (256k context).
+      - "--max-context"
+      - "262144"
+      - "--cuda-graph"
+
+      # --- CONCURRENCY & PREFILL ---
+      # Max concurrency of 8 sessions.
+      - "--max-concurrency"
+      - "8"
+      # Chunk size for prefill processing.
+      - "--prefill-chunk"
+      - "4096"
+
+    networks:
+      - development-network
+
+networks:
+  # Allows this server to communicate with other internal tools/proxies.
+  development-network:
+    external: true

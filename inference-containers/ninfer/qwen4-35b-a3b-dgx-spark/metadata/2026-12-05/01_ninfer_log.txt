@@ -1,0 +1,72 @@
+
+==========
+== CUDA ==
+==========
+
+CUDA Version 13.1.2
+
+Container image Copyright (c) 2016-2023, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+
+This container image and its contents are governed by the NVIDIA Deep Learning Container License.
+By pulling and using the container, you accept the terms and conditions of this license:
+https://developer.nvidia.com/ngc/nvidia-deep-learning-container-license
+
+A copy of this license is made available in this container at /NGC-DL-CONTAINER-LICENSE for your convenience.
+
+2026-12-05 18:16:41.450  INFO  
+configuration  serve
+model          path                        /models/qwen4_35b_a3b.ninfer  [argv:1]
+               chat_template               ""  [default]
+               vision                      false  [default]
+vision         memory_budget               1.00 GiB  [default]
+engine         device                      0  [default]
+               max_context                 262144  [argv:16]
+               kv_dtype                    fp8  [argv:14]
+               swa_kv_dtype                bf16  [default]
+               linear_state_dtype          fp32  [default]
+               ple_placement               auto  [default]
+               context_capacity            auto  [default]
+               memory_headroom             512.0 MiB  [default]
+               prefill_chunk               4096  [argv:21]
+               cuda_graph                  true  [argv:18]
+observability  gpu_timing                  false  [default]
+engine         max_concurrency             8  [argv:19]
+               max_pending_requests        16  [default]
+               pending_timeout             30.0s  [default]
+context_cache  prefix_reuse                true  [default]
+               checkpoint_interval         8192  [default]
+               host_capacity               default (target/model)  [default]
+               cost_presets                ""  [default]
+speculative    backend                     dflash2  [argv:10]
+               draft_tokens                7  [argv:12]
+               proposal_head               full  [default]
+               length_policy               adaptive  [default]
+media          cache_capacity              1.00 GiB  [default]
+               live_capacity               2.00 GiB  [default]
+               preprocess_threads          auto  [default]
+generation     max_tokens                  8192  [default]
+               thinking                    model  [default]
+               preserve_thinking           model  [default]
+               thinking_budget             none  [default]
+               sampling.temperature        model  [default]
+               sampling.top_k              model  [default]
+               sampling.top_p              model  [default]
+               sampling.min_p              model  [default]
+               sampling.presence_penalty   model  [default]
+               sampling.frequency_penalty  model  [default]
+               sampling.seed               random per request  [default]
+server         host                        0.0.0.0  [argv:2]
+               port                        8000  [argv:4]
+               api_key                     configured  [argv:8]
+               model_id                    qwen4-35b-a3b  [argv:6]
+               cors                        false  [default]
+               max_request_size            384.0 MiB  [default]
+               responses.max_records       1024  [default]
+               responses.max_size          256.0 MiB  [default]
+logging        level                       info  [default]
+               stats_interval              5.0s  [default]
+               request_jsonl               ""  [default]
+
+2026-12-05 18:16:41.452  INFO  starting engine
+2026-12-05 18:16:42.103  ERROR startup failed | planning runtime | 614 ms
+2026-12-05 18:16:42.103  FATAL server failed during startup | linear_split: unsupported parent geometry or output segmentation

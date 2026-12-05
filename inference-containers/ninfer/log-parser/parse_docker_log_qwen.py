@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""NInfer docker-log -> Markdown performance report.
+"""NInfer docker-log -> Markdown performance report (Qwen3.8 NVFP4).
 
 WHAT THIS TOOL DOES
 ===================
-Takes a raw `docker logs <container>` dump of the NInfer serve container
-(NVFP4 Qwen3.8-27B on the RTX 5090) and turns it into one self-contained
+Takes a raw `docker logs <container>` dump of the Qwen3.8-27B NInfer serve
+container (NVFP4, RTX 5090) and turns it into one self-contained
 Markdown report:
 
     S1  Startup       - model load time, endpoint, KV arena sizing
@@ -47,14 +47,18 @@ DESIGN DECISIONS
 
 USAGE
 =====
-    python3 parse_docker_log.py <log_file> [-o output.md]
+    python3 parse_docker_log_qwen.py <log_file> [-o output.md]
     # default output: <log_file>.report.md (01_docker_logs.txt -> ...report.md)
+
+Sibling note: the inkling-2-mini model has its own parser
+(parse_docker_log_inkling.py). This file handles the qwen-3.8 log grammar
+only; both share helpers via ninfer_log_common.py.
 """
-import argparse    # CLI: log path + optional -o output path
-import math        # pctl() nearest-rank percentile (no numpy dependency)
 import re          # line-grammar patterns defined below
-import statistics  # median for the S4.2 distribution table
 from datetime import datetime  # timestamp parsing + session-span math
+
+from ninfer_log_common import (header_lines, errors_lines, canary_lines,
+                               stat_row, run_cli)
 
 # =====================================================================
 # LINE-GRAMMAR PATTERNS
@@ -93,35 +97,6 @@ LISTEN = re.compile(r"listening on (\S+) \(model id: ([\w.-]+), auth: (\w+)\)")
 #   boot: serve endpoint + registered model id + auth mode
 BUCKETS = [("<10k", 0, 10000), ("10-30k", 10000, 30000), ("30-60k", 30000, 60000), (">60k", 60000, 10**9)]
 #   prompt-size buckets for the S4.4 speculative-decoding table
-
-
-# =====================================================================
-# SMALL HELPERS
-# =====================================================================
-
-def pctl(vals, p):
-    """Nearest-rank percentile (p in 0..100), numpy-free.
-
-    Ranks sorted values and picks index ceil(p/100 * n) - 1, clamped to
-    [0, n-1] so p=0 -> min and p=100 -> max. Returns None for empty
-    input so callers can render a dash instead of crashing.
-    """
-    if not vals:
-        return None
-    v = sorted(vals)
-    return v[max(0, min(len(v) - 1, math.ceil(p / 100 * len(v)) - 1))]
-
-
-def stat_row(label, vals, unit, nd=1):
-    """Render one S4.2 table row: n / mean / median / min / max / p95.
-
-    nd  = decimals to show (0 for ms/tokens, 1 for tok/s and %, 2 for s)
-    unit = free-text unit label; empty vals -> dash-filled row.
-    """
-    if not vals:
-        return f"| {label} | 0 | — | — | — | — | — | {unit} |"
-    return (f"| {label} | {len(vals)} | {sum(vals)/len(vals):.{nd}f} | {statistics.median(vals):.{nd}f} | "
-            f"{min(vals):.{nd}f} | {max(vals):.{nd}f} | {pctl(vals, 95):.{nd}f} | {unit} |")
 
 
 # =====================================================================
@@ -301,10 +276,9 @@ def build_report(d, src):
     ts = lambda t: t.strftime("%H:%M:%S")   # table cells only need H:M:S
 
     # ---- header / summary line -------------------------------------------
-    L.append(f"# NInfer Docker Log Report — `{src}`\n")
-    L.append(f"- generated: {datetime.now():%Y-%m-%d %H:%M:%S}")
-    L.append(f"- input lines: {d['total']} | log range: {d['first']} → {d['last']} (container clock)")
-    L.append(f"- requests: {len(subs)} submitted / {len(dones)} completed / {len(d['errs'])} errored | throughput samples: {len(d['thrs'])}\n")
+    L += header_lines(src, d['total'], d['first'], d['last'],
+                      f"requests: {len(subs)} submitted / {len(dones)} completed / "
+                      f"{len(d['errs'])} errored | throughput samples: {len(d['thrs'])}")
 
     # ---- S1 startup facts (all optional; skip the table if none found) ----
     L.append("## 1. Startup\n")
@@ -430,29 +404,12 @@ def build_report(d, src):
     # ---- S5 errors: one bullet per failure; the request is cross-referenced
     #      via the dagger in S2. An errored request may or may not have a
     #      done line (cancelled ones do; hard failures may not).
-    L.append("## 5. Errors\n")
-    if d["errs"]:
-        for e in d["errs"]:
-            L.append(f"- req {e['req']}: {e['what']} at {e['ts']}")
-    else:
-        L.append("_none_")
-    L.append("")
+    L += errors_lines(d["errs"])
 
     # ---- S6 unrecognized lines (the canary). Truncated to 15 so a log full
     #      of banner/weight-load boilerplate can't drown the report; the
     #      count is always shown.
-    L.append("## 6. Unrecognized lines\n")
-    u = d["unrecognized"]
-    if u:
-        L.append(f"{len(u)} lines did not match any known pattern (typically container boilerplate/banner):\n")
-        L.append("```")
-        for n, raw in u[:15]:
-            L.append(f"L{n}: {raw}")
-        if len(u) > 15:
-            L.append(f"... and {len(u)-15} more")
-        L.append("```")
-    else:
-        L.append("_none — every line matched a known pattern_")
+    L += canary_lines(d["unrecognized"])
     return "\n".join(L) + "\n"
 
 
@@ -460,26 +417,10 @@ def build_report(d, src):
 # CLI ENTRY POINT
 # =====================================================================
 
-def main():
-    """parse -> build_report -> write -> print a one-line count summary.
-
-    The printed counts double as a quick sanity check: compare them with
-    `grep -c "req ... done"` / `grep -c "throughput interval"` on the raw
-    log to confirm nothing was misclassified.
-    """
-    ap = argparse.ArgumentParser(description="Parse an NInfer docker-log dump into a Markdown report.")
-    ap.add_argument("log_file")
-    ap.add_argument("-o", "--output", default=None, help="output markdown (default: <input>.report.md)")
-    a = ap.parse_args()
-    # Default output sits next to the input:
-    #   01_docker_logs.txt -> 01_docker_logs.report.md
-    out = a.output or (a.log_file[:-4] + ".report.md" if a.log_file.endswith(".txt") else a.log_file + ".report.md")
-    d = parse(a.log_file)
-    with open(out, "w") as f:
-        f.write(build_report(d, a.log_file))
-    print(f"wrote {out}  (lines={d['total']} done={len(d['dones'])} submitted={len(d['subs'])} "
-          f"intervals={len(d['thrs'])} errors={len(d['errs'])} unrecognized={len(d['unrecognized'])})")
-
-
 if __name__ == "__main__":
-    main()
+    # parse -> build_report -> write -> print a one-line count summary.
+    # The printed counts double as a quick sanity check: compare them with
+    # `grep -c "req ... done"` / `grep -c "throughput interval"` on the raw
+    # log to confirm nothing was misclassified.
+    run_cli(description="Parse an NInfer (Qwen3.8) docker-log dump into a Markdown report.",
+            parse_fn=parse, build_fn=build_report)

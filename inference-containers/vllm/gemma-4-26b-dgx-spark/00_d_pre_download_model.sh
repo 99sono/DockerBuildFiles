@@ -1,3 +1,4 @@
 #!/bin/bash
 source ../../../commonScripts/lib.sh
-hf_download_with_check "testVllmGemmaSpark" "nvidia/Gemma-4-26B-A4B-NVFP4" ""
+set -euo pipefail
+hf_download_with_check "$(shared_env_name)" "nvidia/Gemma-4-26B-A4B-NVFP4" ""
