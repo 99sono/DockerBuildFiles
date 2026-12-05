@@ -1,24 +1,47 @@
-# Docker Compose Template — Dev Environment (Illustrative)
+# Docker Compose — Dev Environment (local build)
 
 Purpose
-This template demonstrates how one might run the final assembled development image produced by this layered build (typically from Layer 04). It is intentionally minimal and focused on the dev environment only, removing unrelated services (e.g., Redis, Postgres). This setup participates in the shared `development-network` to enable communication with other development-related services like Ollama via container hostnames.
+This compose file launches the developer environment container built locally from the `docker_builds` repository (https://github.com/99sono/docker_builds) — it is the run setup for that 4-stage image, not a published template. It launches the dev environment container only (no extra services), participating in the shared `development-network` to talk to other development services (the RTX 5090 inference engine, Ollama) via container hostnames.
 
-What this template is (and is not)
-- It is a starting point for consuming the final image outside of this repository's build workflow.
-- It is not a full-stack application compose file.
-- It does not start additional services by default; add those only if your project needs them.
+## Built images and why they are NOT published
 
-Image to run
-Replace the image reference with the tag you build in your environment. By default the template references the Layer 04 image name and an overridable version:
+The images are **built on this machine**, not pulled from Docker Hub:
+
+```bash
+cd /home/nuno/dev/docker_builds/development_image && ./scripts/build_all.sh
 ```
-services:
-  dev:
-    image: development-level04-project-stubs:${IMAGE_VERSION:-1.0.0}
+
+This produces the four stacked stages at tag `:1.0.0`:
+
+| Stage | Image |
+|---|---|
+| 01 | development-level01-basic-software:1.0.0 |
+| 02 | development-level02-dev-environments:1.0.0 |
+| 03 | development-level03-coding-agents:1.0.0 |
+| 04 | development-level04-project-stubs:1.0.0 |
+
+The compose file points at the local Layer 04 tag (`development-level04-project-stubs:1.0.0`). Change `IMAGE_VERSION` in `.env` if you build a different tag.
+
+**Do not publish/push these images.** Stage 01 bakes personal TLS certificates (spark01/spark02 self-signed nginx certs, git-ignored `certs/` folder) into `/usr/local/share/ca-certificates/`. A published image would leak them. The images are local-only, like the real `.env`.
+
+## How the .env feeds the container
+
+`.env` (git-ignored; copy `.env.example` → `.env`) is read automatically by `docker compose` and passed to the container as runtime env vars:
+
+- **`SPARK01_IP` / `SPARK02_IP`** → the baked `/usr/local/bin/ensure_inference_hosts.sh` (wired at container start and at every login) ensures dummy `127.0.0.1` `/etc/hosts` entries exist and — when these are set — rewrites `/etc/hosts` with the real LAN IPs (via NOPASSWD sudo). Leave empty for dummy hosts + the login banner warning. Do not add `extra_hosts` — the baked dummies win (first-match in the resolver) and the runtime rewrite is the reliable mechanism. Note: `spark02` is powered off at time of writing; the IP is recorded for when it is up.
+- **`OPENCODE_SPARK01_API_KEY` / `OPENCODE_SPARK02_API_KEY` / `OPENCODE_RYZEN9_API_KEY`** → read by OpenCode at runtime via `{env:...}` placeholders in the baked config template (`/home/developer/opencode-config/opencode.config.template.jsonc`). The template never carries real keys.
+- **`OPENAI_*` / `OPENROUTER_API_KEY` / `GEMINI_API_KEY`** → used directly by qwen-code / Gemini CLI.
+- **`IMAGE_VERSION`, `SSH_HOST_PORT`, `SSH_CONTAINER_PORT`** → image tag and SSH port mapping.
+
+### OpenCode inference setup (inside the container)
+
+The baked template + helper live in `/home/developer/opencode-config/`. To install the local config (first time only — never overwrites an existing real config):
+
+```bash
+/home/developer/opencode-config/setup_opencode_config.sh
 ```
-You can change IMAGE_VERSION by exporting it in your shell or using an .env file next to docker-compose.yml:
-```
-IMAGE_VERSION=1.0.0
-```
+
+This copies the template to `~/.config/opencode/opencode.jsonc` (chmod 600) and prints the `{env:...}` placeholders that must be set in the environment (never prints values). Then run OpenCode normally. Expected connectivity: `inference-server` resolves automatically inside the container (same `development-network`); `spark01`/`spark02` resolve via the hosts patch above. The 5090 engine is reached at `http://inference-server:8000/v1` (hardcoded in the template).
 
 Agentic coding environment variables
 Some coding agents (e.g., qwen-code and OpenAI-compatible tools) require runtime environment variables. This template passes them via docker-compose variable substitution. Recommended workflow:
@@ -65,26 +88,20 @@ Notes
 - GEMINI_API_KEY is used by the Google Gemini CLI for API calls.
 - Do not hardcode real keys in docker-compose.yml or this README. Use your local .env.
 
-How to use this template
-1) Ensure you have built the images via the layered pipeline (01 → 02 → 03 → 04).
-2) Update the image field in docker-compose.yml to match your built image/tag.
-3) Create a local .env (copy from .env.example) next to docker-compose.yml and set your values (do NOT commit .env).
-4) Start the dev container:
+How to use this compose file
+1) Build the images (01 → 02 → 03 → 04) on this machine via `scripts/build_all.sh` in the docker_builds repo (or reuse the local tags).
+2) Create a local .env (copy from .env.example) next to docker-compose.yml and set your values (do NOT commit .env).
+3) Start the dev container:
    ```
    docker compose up -d
    ```
-5) Enter the container (if needed):
+4) Enter the container (if needed):
    ```
    docker exec -it dev-environment bash
    ```
 
 Ports
-The template maps SSH port 22 in the container to 2222 on the host:
-```
-ports:
-  - "2222:22"
-```
-This matches the stack's inherited entrypoint behavior (sshd from the base layers). Adjust as needed.
+The compose file maps the container's SSH port to the host via `.env` (`SSH_HOST_PORT` / `SSH_CONTAINER_PORT`, default 2222→22), matching the stack's inherited entrypoint behavior (sshd from the base layers). Adjust in `.env` as needed.
 
 Volumes (optional)
 If you want your source code to live on the host and be available in the container, uncomment and modify:
@@ -94,10 +111,10 @@ If you want your source code to live on the host and be available in the contain
 ```
 
 Notes on layered structure
-- Layer 01: Base software (sshd, base OS setup)
-- Layer 02: Dev environments (Java, Node.js + npm, Miniforge/Python, build tools)
-- Layer 03: Coding agents (Gemini CLI integrated first; Qwen Code added thereafter)
-- Layer 04: Project stubs (final assembly image; recommended for use in this template)
+- Layer 01: Base software (sshd, base OS setup, personal certs + hosts mechanism)
+- Layer 02: Dev environments (Java, Node.js + npm, Miniforge/Python, Rust 1.100.1, build tools)
+- Layer 03: Coding agents (Cline, OpenCode, Antigravity, OpenAI Codex + RTK) + baked OpenCode template/helper
+- Layer 04: Project stubs (final assembly image; recommended for use in this compose file)
 
 ## Shared Development Network
 
@@ -147,4 +164,4 @@ Security considerations
 - Do not commit actual API keys to version control.
 - Only commit .env.example (placeholders). Keep your real .env local and gitignored.
 - Avoid embedding real keys in docker-compose.yml or README.
-- If you publish this directory, ensure .env is excluded.
+- Do NOT publish or push these images (or this directory's images) — they carry personal certificates baked in at stage 01 (see above). Everything here is local-only.
