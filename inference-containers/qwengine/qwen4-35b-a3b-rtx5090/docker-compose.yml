@@ -1,0 +1,61 @@
+services:
+  qwen4-35b-a3b-qwengine:
+    image: qwengine:latest
+    container_name: qwen4-35b-a3b-qwengine-5090
+    hostname: inference-server
+    platform: linux/amd64
+    ports:
+      - "${INFERENCE_SERVER_PORT:-8000}:8000"
+
+    volumes:
+      - "${QWENGINE_MODEL_DIR}:/models:ro"
+      - /dev/shm:/dev/shm
+
+    shm_size: "32g"
+    ipc: host
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - NVIDIA_VISIBLE_DEVICES=0
+
+    command:
+      - "--model-dir"
+      - "/models"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "${INFERENCE_SERVER_PORT:-8000}"
+      - "--model-id"
+      - "${INFERENCE_MODEL_ALIAS:-qwen4-35b-a3b}"
+      - "--api-key"
+      - "${INFERENCE_API_KEY:-dummy-key}"
+      - "--ctx"
+      - "262144"
+      - "--prefill-chunk"
+      - "4096"
+      - "--kv"
+      - "k8v8"
+      - "--spec"
+      - "auto"
+      - "--default-max-tokens"
+      - "32768"
+
+    networks:
+      - development-network
+
+networks:
+  development-network:
+    external: true
