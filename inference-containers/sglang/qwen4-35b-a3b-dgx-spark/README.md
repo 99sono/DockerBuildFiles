@@ -8,13 +8,16 @@
 **Engine:** SGLang Qwen4 day-0 image (`lmsysorg/sglang@sha256:ee7b5f2e…4eefaf`, SGLang 0.5.24.dev1+gcd1dc28, linux/arm64, pinned by digest)
 **Server Port:** `8000` (internal)
 
-This is a docker-compose port of the production recipe
-([`sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe`](https://github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe),
+This is a docker-compose port of the production recipe by **sojufx** — the
+source of inspiration for this entire setup
+([`sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe`](https://github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe);
 cloned at `~/dev/thirdparty/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe/`; `start.sh`,
-`lossless` profile). The flag set, env vars, image pin and the one-line
-`<image>` fix are carried over exactly. The one deliberate difference is the
-**model source** — see [How this differs from the recipe](#how-this-differs-from-the-recipe);
-the benchmark story is in [Upstream recipe](#upstream-recipe).
+`lossless` profile). Its flag set, env vars, image pin and the one-line
+`<image>` fix are carried over exactly, and its benchmark tables + eval
+methodology are what make this checkpoint worth serving. The one deliberate
+difference is the **model source** — see
+[How this differs from the recipe](#how-this-differs-from-the-recipe); the
+benchmark story is in [Upstream recipe](#upstream-recipe).
 
 ### In plain words (noob corner)
 
@@ -149,6 +152,23 @@ Validated 2026-12-07 — the server booted healthy from the cache with the local
 `~/qwen4/Qwen4-35B-A3B-NVFP4` dir renamed away (zero downloads, `/v1/models` +
 completions OK). `00_b_download_model.sh` fills the cache and is a no-op when it
 is already complete.
+
+### What must exist in the HF cache
+
+The server runs with `HF_HUB_OFFLINE=1` and resolves both models by repo id, so
+the cache — not this project folder — is the single source of truth. Before the
+first `./01_up.sh` these must be present under `~/.cache/huggingface/hub/`
+(`./00_b_download_model.sh` puts them there and is a no-op when complete):
+
+| repo id | required files | size |
+|---|---|---|
+| `RadixArk/Qwen4-35B-A3B-NVFP4` | all 11 shards `model-00001-of-00011.safetensors` … `model-00011-of-00011.safetensors`, `config.json`, `model.safetensors.index.json`, tokenizer + chat-template files | ~47 GB |
+| `RadixArk/Qwen4-35B-A3B-Dflash2` | `config.json`, `model.safetensors` | ~0.8 GB |
+
+If a shard or the drafter's `model.safetensors` is missing the server fails to
+load (`LocalEntryNotFound` / `OfflineModeIsEnabled`); re-run
+`./00_b_download_model.sh` (resumable) to refill the cache — see
+[Troubleshooting](#troubleshooting).
 
 ## Configuration Highlights
 
@@ -298,11 +318,13 @@ explains every report section and what to do when the canary is not zero.
 ### Model source: shared HF cache (adopted 2026-12-07)
 
 This compose serves both models by repo id from the shared HF cache — see
-[How this differs from the recipe](#how-this-differs-from-the-recipe). The
+[How this differs from the recipe](#how-this-differs-from-the-recipe) and
+[What must exist in the HF cache](#what-must-exist-in-the-hf-cache). The
 approach was validated as the `../qwen4-35b-a3b-dgx-spark-v2/` experiment (it
 booted healthy from the cache with the local `~/qwen4/Qwen4-35B-A3B-NVFP4` dir
 disabled, zero downloads) and then promoted here as the official method. The v2
-folder is now redundant and safe to delete.
+experiment folder and the now-redundant local `~/qwen4` weight copies have been
+removed — the HF cache is the only copy on disk.
 
 ## Troubleshooting
 
