@@ -96,7 +96,7 @@ services:
       - "1"
       # Alias presented in the /v1/models API response.
       - "--served-model-name"
-      - "${INFERENCE_MODEL_ALIAS:-qwen4-35b-a3b-nvfp4}"
+      - "${INFERENCE_MODEL_ALIAS:-qwen4-35b-a3b}"
       # Bind all interfaces inside the container so the nginx reverse proxy
       # (development-network, hostname inference-server) and the port mapping
       # can reach it. The upstream recipe binds 127.0.0.1 behind its own proxy.
