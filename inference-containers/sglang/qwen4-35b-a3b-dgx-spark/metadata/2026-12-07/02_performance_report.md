@@ -4,8 +4,9 @@
 - **Image:** `lmsysorg/sglang@sha256:ee7b5f2e97a68a122f172f26bbb6bc76f7f3e505999f302059364fd4d44eefaf` (day-0 Qwen4 build, SGLang 0.5.24.dev1+gcd1dc28, linux/arm64; image id `sha256:562da78087e2…`, created 2026-12-04)
 - **Model:** `RadixArk/Qwen4-35B-A3B-NVFP4` (~47 GB: NVFP4 W4A4 routed experts, FP8 PLE n-gram table, BF16 dense) + `RadixArk/Qwen4-35B-A3B-Dflash2` drafter (5-layer, BF16, 0.8 GB)
 - **Branch:** `feature/gemini/sglang-qwen4-dgx-spark` • **Date:** 2026-12-07 • **Log window:** 17:58:47–18:10:29 UTC
-- **Full sanitized log dump:** `metadata/sglang_logs.txt` (341 lines; 4-layer redaction, password fail-safe passed)
-- **Bench scripts (audit artifacts):** `metadata/sglang_bench.py`, `metadata/sglang_longprompt_test.py` (pure stdlib; key read from env, never printed)
+- **Full sanitized log dump:** `metadata/2026-12-07/01_sglang_log.txt` (341 lines; 4-layer redaction, password fail-safe passed)
+- **Bench scripts (audit artifacts):** `test/sglang_bench.py`, `test/sglang_longprompt_test.py` (pure stdlib; key read from env, never printed)
+- **Executive summary:** `metadata/2026-12-07/03_summary_and_conclusions.md`
 
 ## Startup
 

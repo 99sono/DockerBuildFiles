@@ -6,12 +6,13 @@ source "$SCRIPT_DIR/../../../commonScripts/lib.sh"
 load_env
 
 CONTAINER="qwen4-35b-a3b-sglang-dgx-spark"
-
-# Default output per mission spec: metadata/sglang_logs.txt (overridable via $1)
-OUTPUT_FILE="${1:-${SCRIPT_DIR}/metadata/sglang_logs.txt}"
-mkdir -p "$(dirname "$OUTPUT_FILE")"
+DATE_STR=$(date +%Y-%m-%d)
+DATE_DIR="${SCRIPT_DIR}/metadata/${DATE_STR}"
+mkdir -p "$DATE_DIR"
 
 # Dump container logs with sensitive masking (lib.sh 4-layer sanitization)
+# Default output follows the repo dated-metadata convention (cf. vllm 05_b scripts)
+OUTPUT_FILE="${1:-${DATE_DIR}/01_sglang_log.txt}"
 docker_logs_dump_container "$CONTAINER" "$OUTPUT_FILE"
 
 # Additional security check: explicitly scrub any occurrence of INFERENCE_API_KEY
