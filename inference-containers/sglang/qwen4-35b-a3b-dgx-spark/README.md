@@ -296,6 +296,7 @@ Every bring-up/benchmark session is archived under `metadata/<YYYY-MM-DD>/`
 | `03_summary_and_conclusions.md` | executive summary + general conclusions |
 | `04_sglang_live_dump.txt` | sanitized dump of the FULL live session (1h21m of multi-worker agent traffic, 2,215 lines) |
 | `05_sglang_live_report.md` | parser output for the live dump — 96.9% prefix-cache hit, decode max 161.9 tok/s, canary=1 (documented one-off) |
+| `06_lessons_learned.md` | durable lessons from the bring-up + cache migration (distilled cross-project into the `memory-weights-from-hf-cache` OpenCode skill) |
 
 To archive a fresh session, dump the logs (sanitization built in):
 
