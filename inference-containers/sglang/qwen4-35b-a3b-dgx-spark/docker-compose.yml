@@ -1,0 +1,214 @@
+# =============================================================================
+# Qwen4-35B-A3B-NVFP4 + DFlash2 speculative decoding on one DGX Spark (GB10)
+# =============================================================================
+# Docker-compose port of the production recipe (start.sh, `lossless` profile)
+# from https://github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe to this
+# repo's compose conventions. Flag set, env vars, image pin and the one-line <image>
+# fix are carried over exactly; see README for the full comparison.
+#
+# Measured on one Spark with sparkDash DecodeBench (prefix cache on):
+#   lossless: 185 tok/s code / 80 tok/s prose single user, 523 / 195 at 4 users
+#   (the recipe's `fast` MXFP8 profile reaches 213 / 90 and 578 / 214 — see README)
+#
+# MODEL SOURCE — shared HF cache (the one deliberate difference from the
+# recipe): BOTH models are served by REPO ID from the shared HF cache
+# (~/.cache/huggingface), NOT from per-project local directories. The recipe's
+# start.sh mounts two read-only local dirs and passes --model-path
+# /models/target; here we mount the cache and pass the repo ids, with
+# HF_HUB_OFFLINE=1 so the server NEVER downloads at runtime.
+# 00_b_download_model.sh fills the cache. Verified 2026-12-07: boots healthy
+# from the cache with the local weights dir disabled (~47 GB served, zero
+# downloads). First boot takes several minutes (weights, JIT, CUDA graphs).
+# =============================================================================
+
+services:
+  qwen4-35b-a3b-server:
+    # SGLang Qwen4 day-0 image (SGLang 0.5.24.dev1+gcd1dc28), linux/arm64,
+    # pinned by digest exactly as the recipe. Only override if you know what
+    # you are doing — this image is validated for Qwen4 + DFlash2 on GB10.
+    image: ${INFERENCE_SGLANG_IMAGE:-lmsysorg/sglang@sha256:ee7b5f2e97a68a122f172f26bbb6bc76f7f3e505999f302059364fd4d44eefaf}
+    container_name: qwen4-35b-a3b-sglang-dgx-spark
+    hostname: inference-server
+    platform: linux/arm64
+
+    # All models served on port 8000. Host side is configurable; the internal
+    # container port is always 8000.
+    ports:
+      - "${INFERENCE_SERVER_PORT:-8000}:8000"
+
+    volumes:
+      # MODEL SOURCE (vs the recipe's two local-dir mounts): the SHARED HF
+      # cache, so the repo-id paths below resolve offline. Filled by
+      # 00_b_download_model.sh; HF_HUB_OFFLINE=1 means nothing downloads here.
+      - $HOME/.cache/huggingface:/root/.cache/huggingface
+      # Persistent compile/JIT cache across container recreations (recipe CACHE_DIR).
+      # Nested under /root/.cache alongside the HF mount — docker mounts deeper
+      # paths last, so /root/.cache/huggingface stays the HF cache.
+      - ${INFERENCE_MODEL_DIR:-$HOME/qwen4}/cache-sglang:/root/.cache
+      # One-line SGLang fix applied before the server starts (recipe IMAGE_FIX=1
+      # default). Idempotent — see scripts/sglang_image_fix.py and README.
+      - ./scripts/sglang_image_fix.py:/opt/sglang_image_fix.py:ro
+
+    # Unified-memory machine: no swap headroom. The recipe's ulimits.
+    ulimits:
+      memlock: -1
+      stack: 67108864
+
+    # Share the host IPC namespace (recipe --ipc host); the container then uses
+    # the host /dev/shm directly, so no shm_size is needed.
+    ipc: host
+
+    # Healthcheck probes SGLang's /health endpoint on port 8000. First boot
+    # (weights load, JIT, CUDA graph capture) takes several minutes on GB10.
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 600s
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+    environment:
+      # Offline serving: weights are mounted read-only; never touch the hub.
+      - HF_HUB_OFFLINE=1
+      # GB10 (sm_121) architecture targets for torch / FlashInfer / cute-DSL
+      # (recipe env vars; wrong arch = kernels that do not start on GB10).
+      - TORCH_CUDA_ARCH_LIST=12.1a
+      - FLASHINFER_CUDA_ARCH_LIST=12.1a
+      - CUTE_DSL_ARCH=sm_121a
+
+    # Apply the recipe's one-line SGLang fix (drops the legacy "<image>" text
+    # alias that breaks image turns in agent chats), then exec the server.
+    # Mirrors the recipe's `--entrypoint bash ... -c 'python3 fix.py && exec
+    # python3 "$@"' _ <args>` invocation; "_" is the $0 placeholder.
+    entrypoint: ["bash"]
+    command:
+      - "-c"
+      - 'python3 /opt/sglang_image_fix.py && exec python3 "$@"'
+      - "_"
+      # --- MODEL & API ---
+      - "-m"
+      - "sglang.launch_server"
+      # Repo id — resolved offline from the HF cache mount (not a local dir).
+      - "--model-path"
+      - "RadixArk/Qwen4-35B-A3B-NVFP4"
+      - "--trust-remote-code"
+      - "--tp-size"
+      - "1"
+      # Alias presented in the /v1/models API response.
+      - "--served-model-name"
+      - "${INFERENCE_MODEL_ALIAS:-qwen4-35b-a3b}"
+      # Bind all interfaces inside the container so the nginx reverse proxy
+      # (development-network, hostname inference-server) and the port mapping
+      # can reach it. The upstream recipe binds 127.0.0.1 behind its own proxy.
+      - "--host"
+      - "0.0.0.0"
+      # Internal container port is always 8000.
+      - "--port"
+      - "8000"
+      # Repo convention: API key on all routes. dummy-key is effectively no
+      # auth — see the security note in README.md before exposing this box.
+      - "--api-key"
+      - "${INFERENCE_API_KEY:-dummy-key}"
+
+      # --- CONTEXT & CONCURRENCY ---
+      # 262,144-token context; 4 concurrent requests (recipe-validated envelope).
+      - "--context-length"
+      - "${INFERENCE_CONTEXT_LENGTH:-262144}"
+      - "--max-running-requests"
+      - "${INFERENCE_MAX_RUNNING_REQUESTS:-4}"
+      # Decode CUDA graph batch size follows the concurrency envelope.
+      - "--cuda-graph-max-bs-decode"
+      - "${INFERENCE_MAX_RUNNING_REQUESTS:-4}"
+
+      # --- MEMORY & KV CACHE ---
+      # 0.65 of the Spark's 128 GB unified memory (recipe value; lowest
+      # MemAvailable during benchmarks ~32 GiB). Raising it risks freezing the
+      # whole box — consider the recipe's memguard systemd unit (README).
+      - "--mem-fraction-static"
+      - "${INFERENCE_MEM_FRACTION_STATIC:-0.65}"
+      # BF16 KV cache for target AND draft. RadixArk's card: the draft fails
+      # during CUDA graph capture with an FP4 KV cache — do not change this.
+      - "--kv-cache-dtype"
+      - "bf16"
+      # Keep the PLE n-gram table in RAM (RAM beats SSD reads on GB10 by
+      # 9.5-29%, at the cost of a smaller KV pool — still 4 x 262K).
+      - "--no-ple-offload-embedding"
+      # QSA indexer precision (recipe flag).
+      - "--qsa-indexer-dtype"
+      - "fp8_e4m3"
+
+      # --- PARSERS (agent harnesses) ---
+      # qwen4 reasoning + tool-call parsers so harnesses receive structured
+      # tool_calls instead of raw text.
+      - "--reasoning-parser"
+      - "qwen4"
+      - "--tool-call-parser"
+      - "qwen4"
+
+      # --- PREFILL & LINEAR-ATTENTION (GDN) BACKENDS ---
+      # 8192-token prefill chunks (16K measured 7% slower, 32K no faster).
+      - "--chunked-prefill-size"
+      - "8192"
+      # FlashInfer kernels for the GDN (linear-attention) layers.
+      - "--linear-attn-prefill-backend"
+      - "flashinfer"
+      - "--linear-attn-decode-backend"
+      - "flashinfer"
+      - "--mamba-ssm-dtype"
+      - "bfloat16"
+
+      # --- PREFIX CACHE (agent turns reuse their history) ---
+      # Report cache reuse per response (usage.prompt_tokens_details.cached_tokens).
+      - "--enable-cache-report"
+      # Checkpoint GDN state every 1024 tokens; the default 256 cost ~7% prose
+      # decode at 1 user and 1024 did not.
+      - "--mamba-track-interval"
+      - "1024"
+      # Level 3: also checkpoint state at prefill chunk boundaries, so an exact
+      # resend (retries, replays) is served from cache. Level 2 (SGLang
+      # default) re-reads the whole prompt on an exact repeat.
+      - "--hybrid-cache-checkpoints-level"
+      - "3"
+
+      # --- DFLASH2 SPECULATIVE DECODING ---
+      # Repo id — resolved offline from the HF cache mount (not a local dir).
+      - "--speculative-algorithm"
+      - "DFLASH"
+      - "--speculative-draft-model-path"
+      - "RadixArk/Qwen4-35B-A3B-Dflash2"
+      # 8-token draft blocks with block verification (block 6 measured worse
+      # on GB10). Code drafts very well with DFlash2 (8-token blocks).
+      - "--speculative-dflash-block-size"
+      - "${INFERENCE_DFLASH_BLOCK_SIZE:-8}"
+      # Draft KV cache stays BF16 (see --kv-cache-dtype note above).
+      - "--speculative-draft-kv-cache-dtype"
+      - "bf16"
+      - "--speculative-use-block-verification"
+      # ReplaySSM verify for the GDN layers: keeps a short window of raw inputs
+      # instead of a full state snapshot per draft position. +12% code / +16%
+      # prose at 4 users on the recipe's Spark.
+      - "--enable-linear-replayssm-spec"
+
+      # --- IDLE & THINKING ---
+      # Scheduler sleeps when idle: the busy-polling CPU core (~100%) drops to
+      # ~2%, so the Spark's fan can rest. No measured decode loss.
+      - "--sleep-on-idle"
+      # Enforce per-request thinking budgets ("custom_params": {"thinking_budget": N});
+      # without this flag the build ignores the budget entirely.
+      - "--enable-strict-thinking"
+
+    networks:
+      - development-network
+
+networks:
+  # Allows this server to communicate with other internal tools/proxies
+  # (e.g. the DGX Spark nginx reverse proxy, which routes
+  # https://localhost/inference/v1 -> http://inference-server:8000).
+  development-network:
+    external: true
