@@ -61,9 +61,6 @@ services:
       retries: 3
       start_period: 600s
 
-    # Recipe RESTART_POLICY default: survive docker daemon restarts on the Spark.
-    restart: unless-stopped
-
     deploy:
       resources:
         reservations:
