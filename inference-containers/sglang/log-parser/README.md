@@ -43,8 +43,66 @@ Expected: `lines=341` and `unrecognized=0` (the canary — every line must land 
 recognized bucket). If `unrecognized` grows, the log format changed and a pattern in
 `parse_docker_log.py` needs updating.
 
-## Supported log grammar (to be filled in by the parser worker)
+## Supported log grammar
 
-TODO (master): document the SGLang log line grammar once `parse_docker_log.py` lands —
-timestamp styles, request/decode/sample line shapes, noise families, and how each
-line is routed to its report bucket.
+The regexes in `parse_docker_log.py` ARE the spec (each carries an example comment).
+Verified against the 2026-12-07 bring-up dump (`lines=341`, canary=0).
+
+### Routing order — every non-empty line lands in exactly one bucket
+
+1. **Timestamp strip**: `^\[(YYYY-MM-DD HH:MM:SS)( PIDnnn)?\] payload` — the ` PIDnnn`
+   part is optional (http/tokenizer lines carry none).
+2. **PREFILL** batch samples → S3 (count, input throughput, prefix-cache hit rate).
+3. **DECODE** batch samples → S4 (gen throughput) + S5 (accept len / accept rate).
+4. **~20 startup facts** (`handle_facts`) → S1 (timeline) + S2 (memory).
+5. **uvicorn ACCESS** lines → S6 (requests + non-2xx).
+6. **26 named NOISE families** (ordered table, first match wins) → S7 counts.
+7. Everything else → **CANARY** — must be 0 on a good log.
+
+### Line shapes
+
+- **Prefill**: `Prefill batch, #new-seq: N, #new-token: N, #cached-token: C, full
+  token usage: U, mamba usage: M, #running-req: R, #queue-req: Q, #pending-token: P,
+  cuda graph: True/False, input throughput (token/s): T`
+- **Decode**: `Decode batch, #running-req: R, #full token: N, full token usage: U,
+  mamba num: N, mamba usage: M, accept len: A, accept rate: R, cuda graph: True/False,
+  gen throughput (token/s): G, #queue-req: Q`
+- **Access**: `INFO:     <peer> - "METHOD <path> HTTP/x.x" <status> ...`
+- **Startup facts** (examples): `image fix: applied to ...` (no timestamp — the
+  "container start" anchor is the first timestamped line); `server_args={...}` (ONE
+  huge single-line dict — only ~7 keys extracted by targeted regex, never parsed);
+  `Load weight begin/end. elapsed=X s, type=..., mem usage=Y GB` (×2: target, then
+  draft); `KV Cache is allocated. ... #tokens: N, K size: ...` (×2 — role attributed
+  by allocation order: target first, draft second); `Initialized DFLASH draft
+  runner...block_size=N` / `DFLASH draft runner ready`; `max_total_num_tokens=N, ...`;
+  `Engine startup timings ...`; the `INFO: Uvicorn/Started/Waiting/complete` lines;
+  `The server is fired up and ready to roll!`
+
+### Noise families (counted in S7)
+
+warning-detail, transformers-rope, tilelang, progress-bar, warning-hint,
+warning-continuation, muse-vr-plugin, python-warning, attention-backend,
+checkpoint-detect, gdn-kernels, dflash-detail, flashinfer-autotune, qsa,
+multimodal-info, model-loader, data-race-warning, torchcodec, chat-template,
+memory-baseline, radix-cache, qwen4-vl-processor, replayssm, kv-budget-reserve,
+kernel-warm, torch-inductor. (The ordered table in the code is authoritative.)
+
+### Gotchas for future edits
+
+1. **Open the log with `newline=""` and split on `\n` ONLY** — tqdm writes
+   `\r`-separated updates on one physical line; default newline handling reports 517
+   "lines" on the reference dump where `wc -l` says 341.
+2. **Noise-table order matters**: progress-bar before data-race-warning (the TileLang
+   data-race warnings are embedded INSIDE tqdm lines); gdn-kernels before
+   attention-backend; qsa after transformers-rope.
+3. **KV-pool role = allocation order** (target first, draft second) — the line itself
+   does not say which model it belongs to.
+4. **Prefill-throughput stats are noise-dominated per batch**: 1-token probe batches
+   measure ~0.04 tok/s, and huge values (e.g. 77,867) are chunked-prefill
+   continuations (the 2nd chunk of an 8192-token prefill measures only its tail).
+   Judge prefill by large cold prompts; judge decode by gen throughput.
+5. **The "fired up" string comes AFTER real traffic**: the first prefill batch
+   preceded it by ~1 s, and it is ~9 s after "Application startup complete" —
+   anything gating on that string serves late. Health-gate on `/health`.
+6. **TileLang "Data race detected" warnings are self-declared false positives**
+   (92 detail + 7 hint lines on the reference dump) — noise, not signal.
