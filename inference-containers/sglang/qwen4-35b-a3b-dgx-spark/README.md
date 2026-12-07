@@ -11,8 +11,7 @@
 This is a docker-compose port of the production recipe by **sojufx** — the
 source of inspiration for this entire setup
 ([`sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe`](https://github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe);
-cloned at `~/dev/thirdparty/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe/`; `start.sh`,
-`lossless` profile). Its flag set, env vars, image pin and the one-line
+its `start.sh`, `lossless` profile). Its flag set, env vars, image pin and the one-line
 `<image>` fix are carried over exactly, and its benchmark tables + eval
 methodology are what make this checkpoint worth serving. The one deliberate
 difference is the **model source** — see
@@ -259,12 +258,14 @@ The recipe's `fast` profile rewrites the checkpoint's 250 BF16 dense
 projections to MXFP8 (+10–16% decode, lossy but eval-tied with `lossless` on
 the recipe's 488-prompt screen). To use it here:
 
-1. Build the converted checkpoint once (CPU only, ~22 GB extra disk) with the
-   recipe's converter, into `$INFERENCE_MODEL_DIR`:
+1. Clone the recipe repo (see [Upstream Recipe](#upstream-recipe)) and set
+   `RECIPE_DIR` to your clone. Then build the converted checkpoint once
+   (CPU only, ~22 GB extra disk) with the recipe's converter, into
+   `$INFERENCE_MODEL_DIR`:
    ```bash
    docker run --rm --user "$(id -u):$(id -g)" \
      -v "$HOME/qwen4:/models" \
-     -v ~/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe/scripts:/scripts:ro \
+     -v "$RECIPE_DIR/scripts:/scripts:ro" \
      --entrypoint python3 \
      lmsysorg/sglang@sha256:ee7b5f2e97a68a122f172f26bbb6bc76f7f3e505999f302059364fd4d44eefaf \
      /scripts/mx8_convert.py \
@@ -369,9 +370,8 @@ the first log lines for `image fix: applied` vs `nothing to change`.
 ## Upstream Recipe
 
 - Recipe repo: [`sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe`](https://github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe)
-  (cloned at `~/dev/thirdparty/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe/`; its
-  README.md has the full benchmark tables, MXFP8 eval methodology, agent-loop
-  screen, and the vLLM alternative launcher).
+  (clone it anywhere you like; its README.md has the full benchmark tables,
+  MXFP8 eval methodology, agent-loop screen, and the vLLM alternative launcher).
 - [HF: RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4)
 - [HF: RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
 - [SGLang](https://github.com/sgl-project/sglang) — Qwen4 day-0 image and DFlash support
