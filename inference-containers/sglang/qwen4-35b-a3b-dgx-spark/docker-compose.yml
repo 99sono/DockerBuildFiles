@@ -1,17 +1,25 @@
 # =============================================================================
 # Qwen4-35B-A3B-NVFP4 + DFlash2 speculative decoding on one DGX Spark (GB10)
 # =============================================================================
-# Port of the production recipe (start.sh, `lossless` profile) from
-#   ~/dev/third_party/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe/
-# to this repo's docker-compose conventions.
+# Docker-compose port of the production recipe (start.sh, `lossless` profile)
+# from https://github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe (cloned
+# at ~/dev/thirdparty/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe) to this repo's
+# compose conventions. Flag set, env vars, image pin and the one-line <image>
+# fix are carried over exactly; see README for the full comparison.
 #
 # Measured on one Spark with sparkDash DecodeBench (prefix cache on):
 #   lossless: 185 tok/s code / 80 tok/s prose single user, 523 / 195 at 4 users
 #   (the recipe's `fast` MXFP8 profile reaches 213 / 90 and 578 / 214 — see README)
 #
-# Weights are pre-downloaded (00_b_download_model.sh) and mounted read-only;
-# the server runs with HF_HUB_OFFLINE=1 and NEVER downloads at runtime.
-# First boot takes several minutes (weights, JIT, CUDA graph capture).
+# MODEL SOURCE — shared HF cache (the one deliberate difference from the
+# recipe): BOTH models are served by REPO ID from the shared HF cache
+# (~/.cache/huggingface), NOT from per-project local directories. The recipe's
+# start.sh mounts two read-only local dirs and passes --model-path
+# /models/target; here we mount the cache and pass the repo ids, with
+# HF_HUB_OFFLINE=1 so the server NEVER downloads at runtime.
+# 00_b_download_model.sh fills the cache. Verified 2026-12-07: boots healthy
+# from the cache with the local weights dir disabled (~47 GB served, zero
+# downloads). First boot takes several minutes (weights, JIT, CUDA graphs).
 # =============================================================================
 
 services:
@@ -30,14 +38,13 @@ services:
       - "${INFERENCE_SERVER_PORT:-8000}:8000"
 
     volumes:
-      # Target checkpoint: RadixArk/Qwen4-35B-A3B-NVFP4 (~47 GB: NVFP4 W4A4
-      # routed experts, FP8 PLE n-gram table, BF16 dense). Pre-downloaded by
-      # 00_b_download_model.sh into $INFERENCE_MODEL_DIR — mounted read-only,
-      # served locally, no runtime download (HF_HUB_OFFLINE=1 below).
-      - ${INFERENCE_MODEL_DIR:-$HOME/qwen4}/Qwen4-35B-A3B-NVFP4:/models/target:ro
-      # DFlash2 drafter: RadixArk/Qwen4-35B-A3B-Dflash2 (5-layer, BF16, 0.8 GB).
-      - ${INFERENCE_MODEL_DIR:-$HOME/qwen4}/Qwen4-35B-A3B-Dflash2:/models/draft:ro
+      # MODEL SOURCE (vs the recipe's two local-dir mounts): the SHARED HF
+      # cache, so the repo-id paths below resolve offline. Filled by
+      # 00_b_download_model.sh; HF_HUB_OFFLINE=1 means nothing downloads here.
+      - $HOME/.cache/huggingface:/root/.cache/huggingface
       # Persistent compile/JIT cache across container recreations (recipe CACHE_DIR).
+      # Nested under /root/.cache alongside the HF mount — docker mounts deeper
+      # paths last, so /root/.cache/huggingface stays the HF cache.
       - ${INFERENCE_MODEL_DIR:-$HOME/qwen4}/cache-sglang:/root/.cache
       # One-line SGLang fix applied before the server starts (recipe IMAGE_FIX=1
       # default). Idempotent — see scripts/sglang_image_fix.py and README.
@@ -88,9 +95,9 @@ services:
       # --- MODEL & API ---
       - "-m"
       - "sglang.launch_server"
-      # Target checkpoint, mounted read-only at /models/target.
+      # Repo id — resolved offline from the HF cache mount (not a local dir).
       - "--model-path"
-      - "/models/target"
+      - "RadixArk/Qwen4-35B-A3B-NVFP4"
       - "--trust-remote-code"
       - "--tp-size"
       - "1"
@@ -171,11 +178,11 @@ services:
       - "3"
 
       # --- DFLASH2 SPECULATIVE DECODING ---
-      # RadixArk's 5-layer DFlash2 drafter, mounted read-only at /models/draft.
+      # Repo id — resolved offline from the HF cache mount (not a local dir).
       - "--speculative-algorithm"
       - "DFLASH"
       - "--speculative-draft-model-path"
-      - "/models/draft"
+      - "RadixArk/Qwen4-35B-A3B-Dflash2"
       # 8-token draft blocks with block verification (block 6 measured worse
       # on GB10). Code drafts very well with DFlash2 (8-token blocks).
       - "--speculative-dflash-block-size"

@@ -8,11 +8,13 @@
 **Engine:** SGLang Qwen4 day-0 image (`lmsysorg/sglang@sha256:ee7b5f2e…4eefaf`, SGLang 0.5.24.dev1+gcd1dc28, linux/arm64, pinned by digest)
 **Server Port:** `8000` (internal)
 
-This is a docker-compose port of the production recipe in
-`~/dev/third_party/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe/` (`start.sh`, `lossless`
-profile). The flag set, env vars, image pin and the one-line `<image>` fix are
-carried over exactly; see [Upstream recipe](#upstream-recipe) for the full
-benchmark story.
+This is a docker-compose port of the production recipe
+([`sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe`](https://github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe),
+cloned at `~/dev/thirdparty/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe/`; `start.sh`,
+`lossless` profile). The flag set, env vars, image pin and the one-line
+`<image>` fix are carried over exactly. The one deliberate difference is the
+**model source** — see [How this differs from the recipe](#how-this-differs-from-the-recipe);
+the benchmark story is in [Upstream recipe](#upstream-recipe).
 
 ### In plain words (noob corner)
 
@@ -69,8 +71,9 @@ Run all scripts from this project folder.
 # 2. Pull the pinned SGLang image (~GBs, linux/arm64)
 ./00_a_pull_image.sh
 
-# 3. Pre-download the target (~47 GB) + drafter (~0.8 GB) into ~/qwen4.
-#    The server runs HF_HUB_OFFLINE=1 — weights must exist BEFORE first up.
+# 3. Populate the SHARED HF cache with the target (~47 GB) + drafter (~0.8 GB).
+#    The server runs HF_HUB_OFFLINE=1 and serves by repo id — the cache must
+#    exist BEFORE first up. (No-op if already cached.)
 ./00_b_download_model.sh
 
 # 4. Start the server (first boot takes several minutes: weights, JIT, CUDA graphs)
@@ -89,7 +92,7 @@ DGX Spark nginx proxy, `https://localhost/inference/v1/models`).
 ```
 qwen4-35b-a3b-dgx-spark/
 ├── 00_a_pull_image.sh          # Pull the pinned SGLang day-0 image (linux/arm64)
-├── 00_b_download_model.sh      # Pre-download NVFP4 target + DFlash2 drafter (~48 GB)
+├── 00_b_download_model.sh      # Populate HF cache: NVFP4 target + DFlash2 drafter (~48 GB)
 ├── 01_up.sh                     # Start server (docker compose up -d; ensures dev network)
 ├── 02_down.sh                   # Stop server
 ├── 03_enter_container.sh        # Bash into the running container
@@ -104,6 +107,48 @@ qwen4-35b-a3b-dgx-spark/
 ├── docker-compose.yml
 └── README.md
 ```
+
+## How this differs from the recipe
+
+The recipe's `start.sh` is one `docker run` that mounts two **pre-downloaded
+local directories** read-only and points SGLang at those paths:
+
+```bash
+# recipe (lossless profile) — models live in ~/qwen4
+-v "$TARGET_DIR:/models/target:ro"   # ~/qwen4/Qwen4-35B-A3B-NVFP4   (~47 GB)
+-v "$DRAFT_DIR:/models/draft:ro"     # ~/qwen4/Qwen4-35B-A3B-Dflash2 (~0.8 GB)
+-v "$CACHE_DIR:/root/.cache"
+--model-path /models/target
+--speculative-draft-model-path /models/draft
+```
+
+This compose keeps the **exact same flag set** but sources the models from the
+**shared HF cache** by repo id instead:
+
+```yaml
+# this docker-compose.yml — models live in ~/.cache/huggingface
+volumes:
+  - $HOME/.cache/huggingface:/root/.cache/huggingface   # the shared cache
+command:
+  - --model-path                   RadixArk/Qwen4-35B-A3B-NVFP4    # repo id
+  - --speculative-draft-model-path RadixArk/Qwen4-35B-A3B-Dflash2  # repo id
+```
+
+| | recipe `start.sh` | this compose |
+|---|---|---|
+| Model source | two local dirs under `~/qwen4` | shared HF cache (`~/.cache/huggingface`) |
+| `--model-path` | `/models/target` (mount) | `RadixArk/Qwen4-35B-A3B-NVFP4` (repo id) |
+| Drafter path | `/models/draft` (mount) | `RadixArk/Qwen4-35B-A3B-Dflash2` (repo id) |
+| Disk cost | ~48 GB in this project's dir | cache is shared by every project (no duplication) |
+| Runtime download | none (`HF_HUB_OFFLINE=1`) | none (`HF_HUB_OFFLINE=1`) |
+| Flags / image pin / env / `<image>` fix | — | identical |
+
+**Why:** the HF cache is a single source of truth shared by every inference
+project on the box, so this project no longer needs its own ~48 GB copy.
+Validated 2026-12-07 — the server booted healthy from the cache with the local
+`~/qwen4/Qwen4-35B-A3B-NVFP4` dir renamed away (zero downloads, `/v1/models` +
+completions OK). `00_b_download_model.sh` fills the cache and is a no-op when it
+is already complete.
 
 ## Configuration Highlights
 
@@ -124,12 +169,12 @@ profile, all recipe defaults):
 | `--enable-cache-report` | — | Per-response `cached_tokens` in `usage.prompt_tokens_details` |
 | `--mamba-track-interval` | `1024` | Default 256 cost ~7% prose decode at 1 user; 1024 did not |
 | `--hybrid-cache-checkpoints-level` | `3` | Exact resends are served from cache (level 2 re-reads the prompt) |
-| `--speculative-algorithm` | `DFLASH` | DFlash2 drafter at `/models/draft` |
+| `--speculative-algorithm` | `DFLASH` | DFlash2 drafter by repo id (HF cache) |
 | `--speculative-dflash-block-size` | `8` | 8-token blocks + `--speculative-use-block-verification` (block 6 measured worse) |
 | `--enable-linear-replayssm-spec` | — | GDN draft verification via input replay: +12% code / +16% prose at 4 users |
 | `--sleep-on-idle` | — | Idle busy-polling core (~100%) drops to ~2%; no measured decode loss |
 | `--enable-strict-thinking` | — | Enforces per-request `thinking_budget` (without it the build ignores budgets) |
-| `HF_HUB_OFFLINE` | `1` | Weights are mounted read-only; the server never downloads at runtime |
+| `HF_HUB_OFFLINE` | `1` | Models served by repo id from the HF cache mount; the server never downloads at runtime |
 | `TORCH_CUDA_ARCH_LIST` / `FLASHINFER_CUDA_ARCH_LIST` | `12.1a` | GB10 (sm_121) kernel targets |
 | `CUTE_DSL_ARCH` | `sm_121a` | Same, for cute-DSL kernels |
 
@@ -250,13 +295,14 @@ bash ../log-parser/03_parse_docker_log_file_to_markdown_report.sh \
 The parser's own README ([`../log-parser/README.md`](../log-parser/README.md))
 explains every report section and what to do when the canary is not zero.
 
-### Experiment: HF-cache mount (v2)
+### Model source: shared HF cache (adopted 2026-12-07)
 
-`../qwen4-35b-a3b-dgx-spark-v2/` is a staged experiment: serve BOTH models from
-the shared HF cache (`~/.cache/huggingface`) by repo id instead of local-dir
-mounts — zero downloads, cache as the single source of truth. Not run yet (it
-needs the GPU free); it stays untracked in git until proven. See its compose
-header for the design.
+This compose serves both models by repo id from the shared HF cache — see
+[How this differs from the recipe](#how-this-differs-from-the-recipe). The
+approach was validated as the `../qwen4-35b-a3b-dgx-spark-v2/` experiment (it
+booted healthy from the cache with the local `~/qwen4/Qwen4-35B-A3B-NVFP4` dir
+disabled, zero downloads) and then promoted here as the official method. The v2
+folder is now redundant and safe to delete.
 
 ## Troubleshooting
 
@@ -265,15 +311,12 @@ Expected: weights load, JIT compile and CUDA graph capture take several minutes
 on GB10 (the compose healthcheck allows a 600 s start period). Watch with
 `./05_a_follow_logs.sh` until you see the server ready line.
 
-### "checkpoint incomplete" / model load errors
-The target must contain all 11 shards
-(`model-*-of-00011.safetensors`) and the drafter `config.json` +
-`model.safetensors`:
-```bash
-ls ~/qwen4/Qwen4-35B-A3B-NVFP4/model-*-of-00011.safetensors | wc -l   # expect 11
-ls ~/qwen4/Qwen4-35B-A3B-Dflash2/
-```
-Re-run `./00_b_download_model.sh` (resumable) if anything is missing.
+### "checkpoint incomplete" / model load errors / OfflineModeIsEnabled
+The server resolves both models by repo id from the HF cache. The target's cache
+snapshot must hold all 11 shards (`model-*-of-00011.safetensors`) and the
+drafter `config.json` + `model.safetensors`. If the server logs
+`LocalEntryNotFound` / `OfflineModeIsEnabled`, or a shard is missing, re-run
+`./00_b_download_model.sh` (resumable; a no-op when the cache is complete).
 
 ### Container fails to start after a flag change
 SGLang fails hard at boot on unrecognized flags — a failed start after editing
@@ -302,8 +345,9 @@ the first log lines for `image fix: applied` vs `nothing to change`.
 
 ## Upstream Recipe
 
-- Recipe repo: `~/dev/third_party/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe/`
-  (README.md has the full benchmark tables, MXFP8 eval methodology, agent-loop
+- Recipe repo: [`sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe`](https://github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe)
+  (cloned at `~/dev/thirdparty/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe/`; its
+  README.md has the full benchmark tables, MXFP8 eval methodology, agent-loop
   screen, and the vLLM alternative launcher).
 - [HF: RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4)
 - [HF: RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
