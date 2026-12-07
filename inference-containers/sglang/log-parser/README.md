@@ -4,6 +4,27 @@ Toolchain that turns a raw `docker logs` dump of an SGLang serve container into 
 self-contained Markdown performance report. Pure-stdlib Python (no pip packages),
 run inside a dedicated conda env.
 
+## What is this? (noob corner)
+
+An SGLang server writes a stream of log lines: startup facts, per-batch throughput,
+speculative-decoding acceptance, HTTP requests. Reading thousands of lines by hand
+is miserable — so this toolchain parses ONE dump into a single organized Markdown
+report: startup timeline, memory numbers, prefill/decode throughput, DFlash2
+acceptance, HTTP failures. Nothing else. Pure stdlib, single pass, no network.
+
+**New here? Do these three steps in order** (each script is numbered for a reason):
+
+1. `bash 01_create_conda_env_for_parse_script.sh` — creates the `testSGLangLogParse`
+   conda env (once; safe to re-run, it asks before recreating).
+2. `bash 02_install_python_tools.sh` — verifies the env (the parser needs no pip
+   packages; this just proves it runs).
+3. `bash 03_parse_docker_log_file_to_markdown_report.sh <your_log.txt>` — parses,
+   prints a one-line count summary, writes `<your_log>.report.md` next to the input.
+
+To get `<your_log.txt>` in the first place: the inference project's
+`05_b_dump_logs.sh` produces a sanitized dump (secrets redacted) — use that, never
+a raw `docker logs` redirect of a server that has an API key configured.
+
 ## Files
 
 | file | purpose |
@@ -42,6 +63,43 @@ bash inference-containers/sglang/log-parser/03_parse_docker_log_file_to_markdown
 Expected: `lines=341` and `unrecognized=0` (the canary — every line must land in a
 recognized bucket). If `unrecognized` grows, the log format changed and a pattern in
 `parse_docker_log.py` needs updating.
+
+## How to read the report
+
+| section | what it tells you |
+|---|---|
+| S1 Startup timeline | every stage from container start to "fired up", with elapsed times — the place to look when boot is slow |
+| S2 Memory | weight sizes + load times (target and draft), KV pool tokens, GPU memory left at ready |
+| S3 Prefill | prompt-processing speed + prefix-cache hit rate (gotcha 4: per-batch numbers are noisy — judge by large cold prompts) |
+| S4 Decode | token-generation throughput stats (mean/median/min/max) — the headline speed number |
+| S5 DFlash2 | speculative-decoding acceptance: how many drafted tokens the big model accepts (block-8 ceiling ≈9; code workloads accept far more than prose) |
+| S6 HTTP access | every request + non-2xx failures (401 = missing/wrong API key; 503 during boot = normal, not ready yet) |
+| S7 Noise & canary | recognized-boilerplate counts per family + the canary count |
+
+## What is the "canary"? (and what to do if it's > 0)
+
+The parser routes every non-empty line into exactly one bucket. The **canary**
+counts the lines that matched NOTHING — a tripwire that the log grammar changed
+(new SGLang version, new flags, new warnings). Repo convention (same as the
+vllm/ninfer parsers): a committed log must parse with `unrecognized=0`.
+
+If the canary is > 0:
+
+1. The report's last section lists sample unrecognized lines — read them.
+2. Recurring new shape? Add a pattern in `parse_docker_log.py` (a noise-family
+   entry for boilerplate, a fact/metric matcher for lines carrying data), re-run,
+   repeat until 0.
+3. One-off oddity? Fine to leave, but note it in the report.
+
+## Troubleshooting
+
+- **"conda: command not found"** — activate conda first (`conda --version` should
+  work in your shell); the scripts call `conda run` internally.
+- **Env missing** — `conda env list | grep testSGLangLogParse` shows nothing? Run
+  step 01.
+- **Huge log, slow parse?** — single pass, pure stdlib; expect seconds for a
+  bring-up dump, a minute or two for a multi-hour session log. If it's really
+  slow, check the file isn't a live-tail (`05_a` output) that keeps growing.
 
 ## Supported log grammar
 
