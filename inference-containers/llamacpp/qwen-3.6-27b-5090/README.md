@@ -5,7 +5,7 @@
 **Target Hardware:** RTX 5090 (32 GB GDDR7, SM 12.0, x86_64)
 **Model:** `unsloth/Qwen3.6-27B-MTP-GGUF:UD-Q4_K_XL`
 **Speculative Decoding:** MTP (Multi-Token Prediction) with `--spec-draft-n-max 2`
-**Server Port:** `8000`
+**Server Port:** `8000` (container-internal only — no host mapping; access via the nginx HTTPS proxy at `https://localhost/inference/v1`)
 
 ---
 
@@ -43,7 +43,7 @@ llamacpp/qwen-3.6-27b-5090/
 ├── 01_a_up_server.sh            # Start server (docker compose up -d)
 ├── 02_a_down_server.sh          # Stop server (docker compose down)
 ├── 03_enter_container.sh        # Enter container for debugging
-├── 04_test_curl.py              # Test API call on port 8000 (Python)
+├── 04_test_curl.py              # Test API call (Python; URL from .env INFERENCE_SERVER_URL)
 ├── 05_docker_logs.sh            # Follow server logs
 ├── 06_dump_help.sh              # Dump server version/help
 ├── .env.example                 # Environment variables template
@@ -62,7 +62,7 @@ llamacpp/qwen-3.6-27b-5090/
 |---------|-------|---------|
 | **Image** | `havenoammo/llama:cuda13-server` | Pre-built CUDA 12.8+ with MTP patch for Blackwell MMQ kernels |
 | **Model** | `-hf unsloth/Qwen3.6-27B-MTP-GGUF:UD-Q4_K_XL` | Load from HuggingFace hub |
-| **Port** | `8000:8000` | Host 8000 → Container 8000 (consistent across inference engines for reverse proxy) |
+| **Port** | `8000` (internal) | No host port mapping — reached via the nginx HTTPS proxy ([`nginx-https-5090-wsl2`](../../nginx/nginx-https-5090-wsl2/)) at `https://localhost/inference/v1` |
 | **GPU Layers** | `999` | Full GPU offload (all layers on the 5090) |
 | **Context Size** | `131072` (128K) | Max context window |
 | **KV Cache** | `q8_0` (K & V) | High precision cache to avoid logic errors in reasoning |
@@ -226,14 +226,20 @@ The test reads the prompt from `test/test_file_01_prompt.md`, sends it to the se
 
 ### Manual cURL Test
 
+The server is not exposed on the host — requests go through the nginx HTTPS
+proxy (`https://localhost/inference/v1` → `inference-server:8000`). Trust the
+self-signed cert once with
+[`nginx-https-5090-wsl2/00_c_install_ca_cert.sh`](../../nginx/nginx-https-5090-wsl2/)
+(or pass `-k` for a quick test).
+
 **Check available models:**
 ```bash
-curl -s http://localhost:8000/v1/models | jq .
+curl -s https://localhost/inference/v1/models | jq .
 ```
 
 **Send a completion request:**
 ```bash
-curl -s http://localhost:8000/v1/chat/completions \
+curl -s https://localhost/inference/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "model": "qwen3.6-27b",

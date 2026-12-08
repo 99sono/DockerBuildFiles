@@ -5,7 +5,7 @@
 **Target Hardware:** RTX 5090 (32 GB GDDR7, SM 12.0, x86_64)
 **Model:** `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL` (17.9 GB)
 **Speculative Decoding:** MTP (Multi-Token Prediction) with `--spec-type draft-mtp`
-**Server Port:** `8000`
+**Server Port:** `8000` (container-internal only — no host mapping; access via the nginx HTTPS proxy at `https://localhost/inference/v1`)
 
 ---
 
@@ -59,7 +59,7 @@ qwen-3.8-27b-5090/
 ├── 00_a_pull_image.sh              # Pull llama.cpp server-cuda13 image
 ├── 00_b_create_conda_env.sh        # Create testLlamaCppQwen conda env
 ├── 00_c_install_packages.sh        # Install huggingface-hub, openai, python-dotenv
-├── 04_test_curl.sh                 # Test API call on port 8000
+├── 04_test_curl.sh                 # Test API call (URL from .env INFERENCE_SERVER_URL)
 ├── .env.example                    # Environment template (copy to .env)
 ├── README.md
 ├── test/                           # Test prompts

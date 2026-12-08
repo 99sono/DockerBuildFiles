@@ -5,23 +5,29 @@ Containerized LLM inference servers. One model per container, consistent API int
 ## Architecture
 
 ```
-Client (port 8000) ──→ [Inference Container]
-                          │
-Local Dev:  direct port 8000
-DGX Spark:  nginx reverse proxy → HTTPS (still reaches port 8000 internally)
+Every inference container listens on internal port 8000.
+
+RTX 5090:   client → nginx-https-5090-wsl2 (HTTPS :443)
+                          → /inference/... → inference-server:8000   (no host port exposure)
+DGX Spark:  client → nginx reverse proxy (HTTPS) → inference-server:8000
+            (DGX Spark containers still map host port 8000)
 ```
 
 ## Core Rules
 
-### 1. Port 8000 Everywhere
+### 1. Port 8000 Everywhere (Internally)
 
-**Every inference container exposes its API on port 8000.** This ensures client scripts, curl commands, and proxy configurations never need to change when switching between models, engines, or hardware.
+**Every inference container exposes its API on internal port 8000.** This ensures client scripts, curl commands, and proxy configurations never need to change when switching between models, engines, or hardware.
 
 - vLLM: `--port 8000`
 - llama.cpp: `--port 8000`
 - Atlas: port 8000 in docker-compose
 
-**Local development:** Direct access to `http://localhost:8000`
+**RTX 5090:** no host port exposure — the compose files dropped the
+`${INFERENCE_SERVER_PORT:-8000}:8000` mapping. Clients reach the server through
+[`nginx/nginx-https-5090-wsl2`](nginx/nginx-https-5090-wsl2/): HTTPS `:443`,
+path prefix `/inference/` (stripped by the proxy), i.e.
+`https://localhost/inference/v1`.
 **DGX Spark:** nginx reverse proxy maps HTTPS to port 8000 internally. The proxy config never changes.
 
 ### 2. Model Name Abstraction
@@ -141,12 +147,14 @@ cp .env.example .env
 |---|---|---|---|
 | `INFERENCE_API_KEY` | Server authentication token | `${INFERENCE_API_KEY:-dummy-key}` | Client API key |
 | `INFERENCE_MODEL_ALIAS` | Name exposed in `/v1/models` API | Parametrizes `--alias` / `--served-model-name` | Model name for requests |
-| `INFERENCE_SERVER_PORT` | Host↔container port mapping | `"${INFERENCE_SERVER_PORT:-8000}:8000"` | — |
+| `INFERENCE_SERVER_PORT` | Legacy host port mapping — no longer used by 5090 compose files (no `ports:` section; internal port always 8000) | — | — |
 | `INFERENCE_SERVER_URL` | Client-facing URL | Not used in compose | Test script base URL |
 
 **Pattern:** All docker-compose.yml files use `${VAR:-default}` syntax, meaning a `.env` file is **optional** — defaults are built into the compose file. The `.env` file is only needed when you want to override a default (e.g., change API key, or point test scripts through nginx proxy).
 
 **DGX Spark note:** `INFERENCE_SERVER_URL=https://localhost/v1` because traffic goes through the nginx reverse proxy. The container still listens on internal HTTP 8000, but clients connect via HTTPS through the proxy.
+
+**RTX 5090 note:** `INFERENCE_SERVER_URL=https://localhost/inference/v1` — same idea, but the 5090 nginx proxy (`nginx-https-5090-wsl2`) serves under the `/inference/` path prefix, and the inference containers have **no host port exposure at all**. `commonScripts/test_client.py` picks up the system CA store, so run the nginx project's `00_c_install_ca_cert.sh` once to trust the self-signed cert.
 
 **Engine-specific vars:** Atlas uses `ATLAS_MODEL_ID` only as an inline default in `docker-compose.yml` — it is NOT in `.env` files since it's a non-controllable HuggingFace path, not a user-configurable parameter. Container names are hardcoded in compose files and shell scripts — no env variable for them.
 

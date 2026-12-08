@@ -12,12 +12,12 @@ Dockerized [qwengine](https://github.com/satellitedown/qwengine) C++20/CUDA 13.4
 2. **Runtime stage (`nvidia/cuda:13.1.2-runtime-ubuntu24.04`)**: Copies `qwengine-serve`, `qwengine-bench`, and the CUDA 13.4 runtime libraries.
 
 ## Runtime Configuration
-- **Port**: `8000` (`${INFERENCE_SERVER_PORT:-8000}:8000`, `development-network`)
+- **Port**: `8000` — **container-internal only** on `development-network`. The compose file no longer maps a host port; clients reach the server through the HTTPS reverse proxy [`nginx-https-5090-wsl2`](../../nginx/nginx-https-5090-wsl2/) at `https://localhost/inference/v1` (host `:443` → `/inference/...` → `inference-server:8000`).
 - **Context**: `262144` (256K) with `--kv k8v8`, `--prefill-chunk 4096`, `--spec auto` (MTP), `--default-max-tokens 32768`
 
 ## Scripts
 - `00_a_build_image.sh`: Build `qwengine:latest`
 - `01_up.sh`: Start `qwen4-35b-a3b-qwengine-5090`
 - `02_down.sh`: Stop container
-- `04_test_curl.sh`: Run `commonScripts/test_client.py` (uses `testSGLangQwen` conda env)
+- `04_test_curl.sh`: Run `commonScripts/test_client.py` (uses `testSGLangQwen` conda env). Base URL comes from `INFERENCE_SERVER_URL` in `.env` — set it to `https://localhost/inference/v1`; trust the self-signed cert once via the nginx project's `00_c_install_ca_cert.sh`.
 - `05_a_follow_logs.sh`: Follow container logs

@@ -6,7 +6,14 @@ CLINE expects an OpenAI-compatible endpoint.
 
 ## OpenAI Compatible Endpoint
 
-**URL:** `http://localhost:8000/v1`  
+Use the endpoint that matches where the model runs:
+
+| Target | Base URL | Notes |
+|---|---|---|
+| RTX 5090 (`gemma-4-26b-5090`, `qwen-3.6-27b-rtx5090`, …) | `https://localhost/inference/v1` | No host port 8000 exposure — goes through [`nginx-https-5090-wsl2`](../nginx/nginx-https-5090-wsl2/). Trust its self-signed cert once (`00_c_install_ca_cert.sh`) or disable verification. |
+| DGX Spark vLLM projects | `https://localhost/v1` | Via the DGX Spark nginx reverse proxy (compose files no longer map host 8000). |
+| `nemotron-cascade-2` | `http://localhost:8000/v1` | Exception — this compose still exposes host port 8000. |
+
 **API Key:** Any string (no security enabled by default). Replace with a real key for production.
 
 ## Model Compatibility Table

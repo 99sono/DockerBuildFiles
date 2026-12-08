@@ -31,7 +31,7 @@ DockerBuildFiles/
 
 ## Inference Containers
 
-Each backend directory contains one folder per model+hardware target, named `{model-name}-{size}-{hardware}` (e.g. `qwen-3.8-27b-5090`, `gemma-4-26b-dgx-spark`). Core conventions — **port 8000 everywhere**, **one model per container**, clean lowercase **model aliases**, folder naming rules — are documented in [`inference-containers/README.md`](inference-containers/README.md).
+Each backend directory contains one folder per model+hardware target, named `{model-name}-{size}-{hardware}` (e.g. `qwen-3.8-27b-5090`, `gemma-4-26b-dgx-spark`). Core conventions — **port 8000 as the internal container port** (RTX 5090 containers are no longer exposed on the host — clients reach them through the nginx HTTPS proxy), **one model per container**, clean lowercase **model aliases**, folder naming rules — are documented in [`inference-containers/README.md`](inference-containers/README.md).
 
 Current projects (examples):
 
@@ -132,7 +132,7 @@ Key functions in [`commonScripts/lib.sh`](commonScripts/README.md) (full list in
 |---|---|
 | `INFERENCE_API_KEY` | Server authentication token |
 | `INFERENCE_MODEL_ALIAS` | Name exposed in `/v1/models` (parametrizes `--alias` / `--served-model-name`) |
-| `INFERENCE_SERVER_PORT` | Host↔container port mapping (internal port always 8000) |
+| `INFERENCE_SERVER_PORT` | Legacy host port mapping — no longer used by 5090 compose files (internal port always 8000) |
 | `INFERENCE_SERVER_URL` | Client-facing URL for test scripts |
 
-DGX Spark projects set `INFERENCE_SERVER_URL=https://localhost/v1` because traffic goes through the nginx reverse proxy. Details in [`inference-containers/README.md`](inference-containers/README.md).
+DGX Spark projects set `INFERENCE_SERVER_URL=https://localhost/v1`, and RTX 5090 projects set `INFERENCE_SERVER_URL=https://localhost/inference/v1`, because traffic goes through the nginx reverse proxy (`nginx-https-5090-wsl2` on the 5090). Details in [`inference-containers/README.md`](inference-containers/README.md).

@@ -7,7 +7,7 @@
 **Model:** [`neroued/Qwen3.8-27B-nvfp4-NInfer`](https://huggingface.co/neroued/Qwen3.8-27B-nvfp4-NInfer) (`qwen3_8_27b_nvfp4.ninfer`, 20.02 GiB)  
 **Speculative Decoding:** MTP-3 (`--spec mtp --draft-tokens 3`)  
 **KV Cache:** INT8 group-64 (`--kv-dtype int8`)  
-**Server Port:** `8000`
+**Server Port:** `8000` (container-internal only — no host mapping; access via the nginx HTTPS proxy at `https://localhost/inference/v1`)
 
 ---
 
@@ -69,7 +69,7 @@ qwen-3.8-27b-5090/
 ├── 00_a_build_image.sh             # Build ninfer:latest Docker image
 ├── 00_b_create_conda_env.sh        # Create testNInferQwen conda env
 ├── 00_c_install_packages.sh        # Install huggingface-hub, openai, python-dotenv
-├── 04_test_curl.sh                 # Test API call on port 8000
+├── 04_test_curl.sh                 # Test API call (URL from .env INFERENCE_SERVER_URL)
 ├── .env.example                    # Environment template
 ├── README.md                       # Full documentation & benchmark analysis
 ├── test/

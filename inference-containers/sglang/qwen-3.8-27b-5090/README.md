@@ -10,7 +10,7 @@
 **Target Hardware:** RTX 5090 (32 GB GDDR7, SM 12.0, x86_64)
 **Model:** `RadixArk/Qwen3.8-27B-NVFP4` (~16.5 GB, NVFP4 W4A4 + FP8 projections)
 **Engine:** SGLang (`lmsysorg/sglang:qwen38-27b`)
-**Server Port:** `8000`
+**Server Port:** `8000` (container-internal only — no host mapping; access via the nginx HTTPS proxy at `https://localhost/inference/v1`)
 
 ---
 
@@ -47,7 +47,7 @@ qwen-3.8-27b-5090/
 ├── 00_a_pull_image.sh              # Pull lmsysorg/sglang:qwen38-27b image
 ├── 00_b_create_conda_env.sh        # Create testSGLangQwen conda env
 ├── 00_c_install_packages.sh        # Install huggingface-hub, openai, python-dotenv
-├── 04_test_curl.sh                 # Test API call on port 8000
+├── 04_test_curl.sh                 # Test API call (URL from .env INFERENCE_SERVER_URL)
 ├── .env.example                    # Environment template (copy to .env)
 ├── README.md
 ├── test/                           # Test prompts
@@ -194,9 +194,14 @@ If enabling speculative decoding, ensure `--mem-fraction-static` matches the
 dtype (0.94 fp32 / 0.92 bf16) and that `--cuda-graph-max-bs`/`--max-running-requests`
 are both 1.
 
-### Port conflict
-Container uses port 8000 internally; change `INFERENCE_SERVER_PORT` in `.env` if
-another server is already on 8000.
+### Access & ports
+The container listens on port 8000 **inside** `development-network` only — the
+compose file has no host port mapping. Clients reach it through
+[`nginx-https-5090-wsl2`](../../nginx/nginx-https-5090-wsl2/) (HTTPS `:443` →
+`/inference/...` → `inference-server:8000`), i.e.
+`https://localhost/inference/v1`. If host ports 80/443 are already taken,
+adjust `NGINX_HTTP_PORT`/`NGINX_HTTPS_PORT` in the nginx project's `.env`.
+`INFERENCE_SERVER_PORT` in this project's `.env` is no longer used by compose.
 
 ### "Input length exceeds maximum allowed length"
 The model's `context_len=262144` is **not** the real limit — the server's

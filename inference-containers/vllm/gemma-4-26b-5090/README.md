@@ -91,9 +91,16 @@ The model takes ~60-120 seconds to load. Monitor progress with:
 
 ## API Endpoint
 
+The container listens on port 8000 **inside** `development-network` only (no host
+port mapping). Reach it through the nginx HTTPS proxy
+([`nginx-https-5090-wsl2`](../../nginx/nginx-https-5090-wsl2/)):
+
 ```
-http://localhost:8000/v1/chat/completions
+https://localhost/inference/v1/chat/completions
 ```
+
+Trust the self-signed cert once with that project's `00_c_install_ca_cert.sh`
+(or pass `--insecure`/`-k` to curl for a quick test).
 
 ## Files
 
