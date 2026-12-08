@@ -4,8 +4,7 @@ services:
     container_name: qwen4-35b-a3b-qwengine-5090
     hostname: inference-server
     platform: linux/amd64
-    ports:
-      - "${INFERENCE_SERVER_PORT:-8000}:8000"
+    # Port 8000 is only exposed inside development-network (accessed via nginx HTTPS on 443).
 
     volumes:
       - "${QWENGINE_MODEL_DIR}:/models:ro"
