@@ -6,8 +6,6 @@ services:
     hostname: inference-server
     platform: linux/amd64
     # All models served on port 8000. Single-model capacity avoids client port mismatches.
-    ports:
-      - "${INFERENCE_SERVER_PORT:-8000}:8000"
 
     volumes:
       # Checkpoint pre-downloaded externally (00_d) into ./models/ — mounted read-only.

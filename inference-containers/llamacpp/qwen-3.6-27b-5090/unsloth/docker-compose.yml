@@ -20,8 +20,6 @@ ot copy services:
     hostname: inference-server
     platform: linux/amd64
     # All models served on port 8000. Single-model capacity avoids client port mismatches.
-    ports:
-      - "${INFERENCE_SERVER_PORT:-8000}:8000"
 
     volumes:
       # Use the central workstation cache to avoid redundant 20GB downloads.

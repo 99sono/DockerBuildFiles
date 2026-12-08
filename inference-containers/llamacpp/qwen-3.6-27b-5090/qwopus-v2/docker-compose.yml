@@ -4,8 +4,6 @@ services:
     container_name: qwopus36-27b-mtp-5090
     hostname: inference-server
     platform: linux/amd64
-    ports:
-      - "${INFERENCE_SERVER_PORT:-8000}:8000"
     volumes:
       - ~/.cache/huggingface:/root/.cache/huggingface
       - /dev/shm:/dev/shm
