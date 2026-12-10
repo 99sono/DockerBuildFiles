@@ -33,6 +33,7 @@ services:
        - ~/.ssh:/home/developer/.ssh
        - ~/.m2:/home/developer/.m2
        - ~/docker/DockerBuildFiles/dev-image/.vscode-server:/home/developer/.vscode-server
+       - /var/run/docker.sock:/var/run/docker.sock
 
     # Agentic coding environment variables (optional).
     # These support tools like qwen-code (OpenAI-compatible) and Gemini CLI.
@@ -63,8 +64,20 @@ services:
       OPENCODE_SPARK02_API_KEY: ${OPENCODE_SPARK02_API_KEY:-}
       OPENCODE_RYZEN9_API_KEY: ${OPENCODE_RYZEN9_API_KEY:-}
 
-    # Join the external development-network so the container can reach the RTX 5090
-    # inference engine by hostname (inference-server) at http://inference-server:8000/v1.
+    # The RTX 5090 inference stack (nginx-https-5090-wsl2 proxy -> qwengine) runs
+    # on the HOST. The committed opencode template reaches it as
+    # https://ryzen9-5090-nuno/inference/v1 (the host's own name; nginx on 443).
+    # Inside the container the host is the development-network gateway, so map the
+    # host name to it. Verified path: 172.18.0.1:443 -> nginx -> qwengine.
+    # Do NOT use host-gateway here: it also writes an unreachable IPv6 entry that
+    # resolvers may prefer. The gateway IP is stable for this external network
+    # (re-check with: docker network inspect development-network).
+    extra_hosts:
+      - "ryzen9-5090-nuno:172.18.0.1"
+
+    # Join the external development-network. The 5090 nginx proxy + qwengine are
+    # also on this network; the opencode config reaches the engine via the host
+    # name above (extra_hosts -> gateway -> nginx 443), not via a container alias.
     networks:
       - development-network
 
