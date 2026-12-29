@@ -1,0 +1,144 @@
+# =============================================================================
+# Muse Glimmer 1.5 30B (NVFP4 + DFlash2) on RTX 5090 — vLLM
+# =============================================================================
+# Dense 29.6B vision-language model (Meta, Apache-2.0) with channel-scoped
+# reasoning + ATEM tool calls. Official vLLM recipe:
+#   https://recipes.vllm.ai/meta-models/Muse-Glimmer-1.5-30B?hardware=rtx_5090&variant=nvfp4
+#
+# 32 GB fit: NVFP4 target ~17.4 GB + DFlash2 drafter ~1.9 GB = ~19.3 GB static,
+# leaving ~8-12 GB for KV cache + CUDA graphs at the defaults below.
+#
+# ⚠️ ONE MODEL PER GPU: do NOT start this while the qwengine qwen4-35b-a3b
+# container is running on the same RTX 5090 (it will OOM, and anything served
+# through nginx/inference-server flips engines). Stop it first — see README.
+#
+# Weights are resolved by repo id from the shared ~/.cache/huggingface mount
+# (pre-downloaded by 00_d_pre_download_model.sh). No project-local weight copies.
+# =============================================================================
+
+services:
+  muse-glimmer-30b-5090:
+    # Official day-0 image (vLLM 0.36+/CUDA 13.0, muse_glimmer parsers baked
+    # in). Tag is pushed by vllmbot; amd64+arm64 — this box is amd64.
+    image: ${INFERENCE_VLLM_IMAGE:-vllm/vllm-openai:muse-glimmer-15}
+    container_name: muse-glimmer-30b-5090
+    # Owns the inference-server alias on development-network when qwengine is
+    # stopped — nginx-https-5090-wsl2 routes /inference/ here (443 -> 8000).
+    # No host port mapping: the 5090 convention is nginx-only access.
+    hostname: inference-server
+    platform: linux/amd64
+
+    volumes:
+      # Shared HuggingFace cache — single source of truth for weights (00_b
+      # downloads here). vLLM resolves both repos by id from this cache.
+      - ~/.cache/huggingface:/root/.cache/huggingface
+
+    # 32GB shm matches the 5090 box convention; vLLM uses it for IPC between
+    # worker processes.
+    shm_size: "32g"
+    ipc: host
+
+    # Healthcheck probes vLLM's /health on port 8000. First boot loads ~19 GB
+    # of weights + CUDA graph capture: allow generous start period.
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 600s
+
+    # No restart policy on purpose: crashes must surface immediately (briefing
+    # + repo convention for 5090 inference servers).
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+    environment:
+      # --- WSL2 + BLACKWELL STABILITY (briefing) ---
+      # spawn avoids fork-related CUDA issues under WSL2.
+      - VLLM_WORKER_MULTIPROC_METHOD=spawn
+      # Reduces VRAM fragmentation on long multimodal runs.
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+      # Fast chunked downloads if anything still needs fetching at boot.
+      - HF_XET_HIGH_PERFORMANCE=1
+      # Lift vLLM's decoded-media byte cap (recipe known issue: long or
+      # high-resolution videos rejected without this). Harmless while video
+      # inputs are disabled (INFERENCE_VIDEO_LIMIT=0).
+      - VLLM_MAX_MEDIA_REQUEST_DECODE_BYTES=0
+      # Optional HF token (repos are ungated; kept for parity with siblings).
+      - HF_TOKEN=${HF_TOKEN:-}
+
+    command:
+      # --- MODEL & API ---
+      # NVFP4 QAT target checkpoint (resolved from the shared HF cache).
+      - "${INFERENCE_MODEL_REPO:-meta-models/Muse-Glimmer-1.5-30B-NVFP4}"
+      # Alias presented in the /v1/models API response.
+      - "--served-model-name"
+      - "${INFERENCE_MODEL_ALIAS:-muse-glimmer-30b-nvfp4}"
+      # Repo convention: API key on all routes. dummy-key is effectively no
+      # auth — see README security note.
+      - "--api-key"
+      - "${INFERENCE_API_KEY:-dummy-key}"
+      # Bind all interfaces inside the container so nginx (development-network,
+      # hostname inference-server) can reach it. Internal port always 8000.
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8000"
+
+      # --- GENERATION & PARSERS (mandatory for this model) ---
+      # muse_glimmer channel-scoped reasoning + ATEM tool-call parsers (note
+      # underscores). --generation-config auto takes stop tokens from the
+      # model's generation_config.json.
+      - "--generation-config"
+      - "auto"
+      - "--enable-auto-tool-choice"
+      - "--tool-call-parser"
+      - "muse_glimmer"
+      - "--reasoning-parser"
+      - "muse_glimmer"
+
+      # --- MEMORY & CONTEXT (32 GB fit) ---
+      # 0.88 of 32 GB ≈ 27.5 GB budget: ~19.3 GB weights + KV + graphs.
+      - "--gpu-memory-utilization"
+      - "${INFERENCE_GPU_MEMORY_UTILIZATION:-0.88}"
+      # 262144 requested for agent work (recipe's validated default is `auto`
+      # — if boot fails on KV pool size, lower this or add fp8 KV first).
+      - "--max-model-len"
+      - "${INFERENCE_MAX_MODEL_LEN:-262144}"
+      # 4 concurrent sessions (recipe's validated cap is 8; 4 is the requested
+      # single-user agent envelope).
+      - "--max-num-seqs"
+      - "${INFERENCE_MAX_NUM_SEQS:-4}"
+      # Batched prefill budget; raise toward 32768 for heavy multimodal input.
+      - "--max-num-batched-tokens"
+      - "${INFERENCE_MAX_NUM_BATCHED_TOKENS:-16384}"
+      - "--tensor-parallel-size"
+      - "1"
+
+      # --- MULTIMODAL ---
+      # Recipe disables video on the 32 GB card as part of the validated fit
+      # ({"video":0}). Raise INFERENCE_VIDEO_LIMIT to allow video inputs —
+      # memory trade-off; VLLM_MAX_MEDIA_REQUEST_DECODE_BYTES=0 above already
+      # lifts the decode cap for long/high-res videos.
+      - "--limit-mm-per-prompt"
+      - '{"video":${INFERENCE_VIDEO_LIMIT:-0}}'
+
+      # --- DFLASH2 SPECULATIVE DECODING ---
+      # Official dflash method + the checkpoint's assistant drafter (~1.9 GB,
+      # resolved from the shared cache). Flat 15 tokens: the briefing's
+      # per-batch-size schedule is identical to flat 15 at ≤7 concurrent.
+      - "--speculative-config"
+      - '{"method":"dflash","model":"meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant","num_speculative_tokens":${INFERENCE_DFLASH_TOKENS:-15}}'
+
+    networks:
+      - development-network
+
+networks:
+  # nginx-https-5090-wsl2 routes https://<host>/inference/... ->
+  # http://inference-server:8000 over this network.
+  development-network:
+    external: true
