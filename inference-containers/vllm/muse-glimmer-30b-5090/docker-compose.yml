@@ -32,6 +32,9 @@ services:
       # Shared HuggingFace cache — single source of truth for weights (00_b
       # downloads here). vLLM resolves both repos by id from this cache.
       - ~/.cache/huggingface:/root/.cache/huggingface
+      # Persist FlashInfer JIT modules and autotune cache across container
+      # recreations (avoids ~6 min of recompilation/autotuning on restart).
+      - ~/.cache/flashinfer:/root/.cache/flashinfer
 
     # 32GB shm matches the 5090 box convention; vLLM uses it for IPC between
     # worker processes.
