@@ -6,6 +6,13 @@ services:
     platform: linux/arm64
     ipc: host
 
+    # All models served on port 8000. Host side is configurable; the internal
+    # container port is always 8000. Required: nginx-proxy-hostmode pins
+    # inference-server to the host IP via extra_hosts, so the proxy reaches
+    # this container through the published host port, not the Docker network.
+    ports:
+      - "${INFERENCE_SERVER_PORT:-8000}:8000"
+
     ulimits:
       memlock: -1
       stack: 67108864
