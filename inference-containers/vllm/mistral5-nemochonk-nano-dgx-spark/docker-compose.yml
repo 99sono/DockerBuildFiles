@@ -1,0 +1,69 @@
+services:
+  mistral5-nemochonk-nano-dgx-spark:
+    image: ${VLLM_IMAGE:-vllm/vllm-omni:nightly-85bf73ba1c9cd428ebe640201781e17fb92f39c1}
+    container_name: mistral5-nemochonk-nano-dgx-spark
+    hostname: inference-server
+    platform: linux/arm64
+    ipc: host
+
+    ulimits:
+      memlock: -1
+      stack: 67108864
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
+    volumes:
+      # Persistent workspace for patched Mistral vLLM fork, venv, and JIT caches
+      - ${NEMO_HOME:-~/nemochonk}:/work
+      # Shared Hugging Face cache (single source of truth for model weights)
+      - ~/.cache/huggingface:/root/.cache/huggingface
+      # tonyd2wild recipe repo (read-only) for constraints.txt and reference
+      - ${RECIPE_DIR:-~/dev/thirdparty/Mistral5-NemoChonk-Nano-DGX-Spark}:/recipe:ro
+      # Container entrypoint wrapper that resolves HF snapshot path and launches vLLM
+      - ./serve_wrapper.sh:/usr/local/bin/serve_wrapper.sh:ro
+
+    environment:
+      # Fork + venv paths and cache dirs
+      HF_HOME: /work/hfcache
+      HF_HUB_OFFLINE: "${HF_HUB_OFFLINE:-1}"
+      PYTHONPATH: /work/src
+      # Disable vllm-omni / lmcache plugins shipped in the nightly base image
+      VLLM_PLUGINS: ""
+      TRITON_CACHE_DIR: /work/cache/triton
+      VLLM_CACHE_ROOT: /work/cache/vllm
+      FLASHINFER_WORKSPACE_BASE: /work/cache/flashinfer
+      TORCHINDUCTOR_CACHE_DIR: /work/cache/inductor
+      CUDA_CACHE_PATH: /work/cache/nv
+
+      # Model & serving config (unified INFERENCE_ prefix)
+      INFERENCE_MODEL_REPO: "${INFERENCE_MODEL_REPO:-mistralai/NemoChonk-Nano-95B-A7B-Preview}"
+      INFERENCE_MODEL_ALIAS: "${INFERENCE_MODEL_ALIAS:-nemochonk-nano}"
+      INFERENCE_API_KEY: "${INFERENCE_API_KEY:-dummy-key}"
+      INFERENCE_GPU_MEMORY_UTILIZATION: "${INFERENCE_GPU_MEMORY_UTILIZATION:-0.75}"
+      INFERENCE_MAX_MODEL_LEN: "${INFERENCE_MAX_MODEL_LEN:-1048576}"
+      INFERENCE_MAX_NUM_SEQS: "${INFERENCE_MAX_NUM_SEQS:-16}"
+      INFERENCE_MAX_NUM_BATCHED_TOKENS: "${INFERENCE_MAX_NUM_BATCHED_TOKENS:-8192}"
+      INFERENCE_MTP: "${INFERENCE_MTP:-1}"
+      INFERENCE_MTP_TOKENS: "${INFERENCE_MTP_TOKENS:-3}"
+
+      # tonyd2wild VARIANT=E32 defaults:
+      # INT4-g32 + MSE clip on GDP/FFN/shared/MTP/lm_head; SparseMQA/latent kept in MXFP8 on Humming
+      VLLM_ML5_ONLINE_INT4: "${VLLM_ML5_ONLINE_INT4:-1}"
+      VLLM_ML5_INT4_LM_HEAD: "${VLLM_ML5_INT4_LM_HEAD:-1}"
+      VLLM_ML5_INT4_GROUP_SIZE: "${VLLM_ML5_INT4_GROUP_SIZE:-32}"
+      VLLM_ML5_KEEP_ATTN: "${VLLM_ML5_KEEP_ATTN:-1}"
+      VLLM_ML5_KEEP_LATENT: "${VLLM_ML5_KEEP_LATENT:-1}"
+      VLLM_DISABLED_KERNELS: "${VLLM_DISABLED_KERNELS:-FlashInferCutedslMxfp8LinearKernel,FlashInferCutlassMxfp8LinearKernel,MarlinMxfp8LinearKernel,B12xNvFp4W4A16LinearKernel,FlashInferCuteDslNvFp4W4A16LinearKernel,MarlinNvFp4LinearKernel,MarlinLinearKernel,ConchLinearKernel,CutlassW4A8LinearKernel,MacheteLinearKernel,B12xMxfp8LinearKernel,EmulationMxfp8LinearKernel}"
+
+    entrypoint: ["/bin/bash", "/usr/local/bin/serve_wrapper.sh"]
+
+    networks:
+      - development-network
+
+networks:
+  development-network:
+    external: true
