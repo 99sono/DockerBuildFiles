@@ -60,8 +60,7 @@ services:
       # --- WSL2 + BLACKWELL STABILITY (briefing) ---
       # spawn avoids fork-related CUDA issues under WSL2.
       - VLLM_WORKER_MULTIPROC_METHOD=spawn
-      # Reduces VRAM fragmentation on long multimodal runs.
-      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+      # expandable_segments:True removed: causes cuMemSetAccess OOM on WSL2.
       # Fast chunked downloads if anything still needs fetching at boot.
       - HF_XET_HIGH_PERFORMANCE=1
       # Lift vLLM's decoded-media byte cap (recipe known issue: long or
@@ -105,6 +104,8 @@ services:
       # 0.88 of 32 GB ≈ 27.5 GB budget: ~19.3 GB weights + KV + graphs.
       - "--gpu-memory-utilization"
       - "${INFERENCE_GPU_MEMORY_UTILIZATION:-0.88}"
+      - "--kv-cache-dtype"
+      - "fp8"
       # 262144 requested for agent work (recipe's validated default is `auto`
       # — if boot fails on KV pool size, lower this or add fp8 KV first).
       - "--max-model-len"
@@ -115,7 +116,7 @@ services:
       - "${INFERENCE_MAX_NUM_SEQS:-4}"
       # Batched prefill budget; raise toward 32768 for heavy multimodal input.
       - "--max-num-batched-tokens"
-      - "${INFERENCE_MAX_NUM_BATCHED_TOKENS:-16384}"
+      - "${INFERENCE_MAX_NUM_BATCHED_TOKENS:-8192}"
       - "--tensor-parallel-size"
       - "1"
 
@@ -124,8 +125,11 @@ services:
       # ({"video":0}). Raise INFERENCE_VIDEO_LIMIT to allow video inputs —
       # memory trade-off; VLLM_MAX_MEDIA_REQUEST_DECODE_BYTES=0 above already
       # lifts the decode cap for long/high-res videos.
+      # Avoid HummingNvFp4LinearKernel aten::empty dispatcher crash on SM120 image.
+      - "--linear-backend"
+      - "cutlass"
       - "--limit-mm-per-prompt"
-      - '{"video":${INFERENCE_VIDEO_LIMIT:-0}}'
+      - '{"image":${INFERENCE_IMAGE_LIMIT:-1},"video":${INFERENCE_VIDEO_LIMIT:-0}}'
 
       # --- DFLASH2 SPECULATIVE DECODING ---
       # Official dflash method + the checkpoint's assistant drafter (~1.9 GB,
