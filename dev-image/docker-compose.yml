@@ -34,6 +34,10 @@ services:
        - ~/.m2:/home/developer/.m2
        - ~/docker/DockerBuildFiles/dev-image/.vscode-server:/home/developer/.vscode-server
        - /var/run/docker.sock:/var/run/docker.sock
+       # The DockerBuildFiles repo itself: lets the inference-containers
+       # scripts (RTX 5090 stack) be tested from inside the dev container,
+       # driving the host daemon through the docker.sock mount above.
+       - ~/docker/DockerBuildFiles:/home/developer/dev/mount/DockerBuildFiles
 
     # Agentic coding environment variables (optional).
     # These support tools like qwen-code (OpenAI-compatible) and Gemini CLI.
@@ -80,6 +84,18 @@ services:
     # name above (extra_hosts -> gateway -> nginx 443), not via a container alias.
     networks:
       - development-network
+
+    # GPU passthrough (RTX 5090) for the dev container itself (nvidia-smi /
+    # CUDA trials). Docker Desktop provides the nvidia runtime; child
+    # containers started from inside (docker-out-of-docker via docker.sock)
+    # get the GPU from the host daemon the same way.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
 networks:
   development-network:
